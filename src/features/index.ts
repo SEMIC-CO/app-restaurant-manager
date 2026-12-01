@@ -10,6 +10,6 @@ export { InventoryPage } from './inventory';
 export { ProfilePage } from './profile';
 export { ProductFormPage } from './products';
 export { DashboardPage } from './dashboard';
-export { ProductsListPage, CategoriesListPage, UsersListPage, UserCreatePage, TablesListPage, EmployeesListPage, EmployeePayrollPage, NominaConfigPage, NominaPaymentsPage, ProfilesListPage } from './settings';
+export { ProductsListPage, CategoriesListPage, UsersListPage, UserCreatePage, TablesListPage, EmployeesListPage, EmployeePayrollPage, NominaConfigPage, NominaPaymentsPage, ProfilesListPage, MyRestaurantPage } from './settings';
 export { OrdersPage, OrderCreatePage, TablesPage } from './orders';
 export { AlertDemoPage } from './demo';

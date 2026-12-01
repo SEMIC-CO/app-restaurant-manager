@@ -36,3 +36,4 @@ export type {
 export { productService } from './product-service';
 export { reportService } from './report-service';
 export { expenseService } from './expense-service';
+export { restaurantService } from './restaurant-service';

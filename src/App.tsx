@@ -26,6 +26,7 @@ import {
   NominaConfigPage,
   NominaPaymentsPage,
   ProfilesListPage,
+  MyRestaurantPage,
   AlertDemoPage,
   OrdersPage,
   OrderCreatePage,
@@ -98,6 +99,10 @@ function App() {
             element={<UserCreatePage />}
           />
           <Route path="/configuracion/perfiles" element={<ProfilesListPage />} />
+          <Route
+            path="/configuracion/mi-restaurante"
+            element={<MyRestaurantPage />}
+          />
 
           {/* Demo */}
           <Route path="/demo/alerts" element={<AlertDemoPage />} />

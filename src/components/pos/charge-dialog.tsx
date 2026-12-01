@@ -2,9 +2,10 @@ import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { FileText, Mail, Printer } from 'lucide-react';
+import { FileText, Mail, Minus, Plus, Printer } from 'lucide-react';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -20,7 +21,9 @@ import { invoiceService, orderService } from '@/services';
 import { useCartStore } from '@/store';
 import { formatCurrency } from '@/utils';
 import type {
+  ApiInvoice,
   ApiResponse,
+  CreateInvoiceItemPayload,
   InvoicePaymentMethod,
   OrderStatus,
   PaymentMethod,
@@ -63,6 +66,30 @@ function apiErrorMessage(resp: ApiResponse<unknown>, fallback: string): string {
   return resp.msg || fallback;
 }
 
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/** Modos de las cuentas separadas: por platos, partes iguales o monto libre. */
+type SplitMode = 'platos' | 'iguales' | 'libre';
+
+const SPLIT_MODES: { id: SplitMode; label: string }[] = [
+  { id: 'platos', label: 'Por platos' },
+  { id: 'iguales', label: 'Partes iguales' },
+  { id: 'libre', label: 'Monto libre' },
+];
+
+/** Fila de plato cobrable en el modo "por platos". */
+interface ItemRow {
+  orderItemId: number;
+  productName: string;
+  unitPrice: number;
+  /** Unidades del pedido. */
+  ordered: number;
+  /** Unidades que quedan por cobrar (tras las facturas ya emitidas). */
+  available: number;
+}
+
 interface ChargeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -72,18 +99,20 @@ interface ChargeDialogProps {
   orderId?: number;
   /** Estado actual del pedido (para decidir los saltos hasta `paid`). */
   orderStatus?: OrderStatus;
-  /** Se dispara al guardar la factura (la caja limpia el ticket). */
+  /** Se dispara al saldar el pedido completo (la caja limpia el ticket). */
   onSaved?: () => void;
 }
 
 /**
- * Formulario de cobro de la caja: datos opcionales del cliente, resumen
- * (subtotal, propina, total facturable y total a pagar), efectivo recibido
- * con el cambio a devolver y las acciones de la operación: Imprimir,
- * Enviar email y Guardar factura.
+ * Formulario de cobro de la caja con **cuentas separadas**: un pedido puede
+ * pagarse por platos (cada uno lo suyo), en partes iguales o con un monto
+ * libre, y cada pago genera su propia factura.
  *
- * "Guardar factura" crea la factura real (`POST /invoices`) y deja el pedido
- * como `paid` (`PUT /orders/:id`), con lo que la mesa queda disponible.
+ * El saldo del pedido (`Pagado` / `Pendiente`) sale de las facturas ya
+ * emitidas; el cobro se cierra solo cuando lo pagado cubre el total del
+ * pedido — entonces se marca como `paid` (`PUT /orders/:id`) y la mesa queda
+ * disponible. Mientras tanto el ticket sigue abierto para cobrar las partes
+ * que falten.
  */
 export function ChargeDialog({
   open,
@@ -94,25 +123,133 @@ export function ChargeDialog({
   onSaved,
 }: ChargeDialogProps) {
   const [saving, setSaving] = React.useState(false);
+  /** Facturas ya emitidas contra este pedido (cuentas separadas). */
+  const [payments, setPayments] = React.useState<ApiInvoice[]>([]);
+  const [mode, setMode] = React.useState<SplitMode>('platos');
+  /** Unidades elegidas por plato; vacío = todas las disponibles. */
+  const [selection, setSelection] = React.useState<Record<number, number>>({});
+  const [splitCount, setSplitCount] = React.useState(2);
+  /** Importe libre tecleado (0 = sin informar). */
+  const [freeAmount, setFreeAmount] = React.useState(0);
+
   const {
+    items,
+    loadedOrder,
     getSubtotal,
-    getTip,
     getDiscount,
+    getTip,
     getTotal,
-    getPayable,
     paymentMethod,
     tipRate,
+    setTipRate,
     amountReceived,
     setAmountReceived,
   } = useCartStore();
 
-  const subtotal = getSubtotal();
-  const tip = getTip();
+  /** Con pedido cargado el ticket representa el pedido entero (sin cambios). */
+  const isSplit = orderId !== undefined && loadedOrder !== null;
+
+  const subtotalItems = getSubtotal();
   const discount = getDiscount();
-  /** Total facturable: sin propina (la propina voluntaria no se factura). */
-  const total = getTotal();
-  /** Total a cobrar: incluye la propina. */
-  const payable = getPayable();
+  /** Total del pedido (sin propina): referencia del saldo pendiente. */
+  const orderTotal = isSplit ? round2(subtotalItems - discount) : getTotal();
+
+  const activePayments = React.useMemo(
+    () => payments.filter((payment) => payment.status !== 'cancelled'),
+    [payments],
+  );
+  const paidAmount = React.useMemo(
+    () => round2(activePayments.reduce((sum, p) => sum + Number(p.total), 0)),
+    [activePayments],
+  );
+  /** Lo que falta por cobrar del pedido. */
+  const remaining = React.useMemo(
+    () => round2(Math.max(0, orderTotal - paidAmount)),
+    [orderTotal, paidAmount],
+  );
+
+  /** Unidades ya facturadas de cada plato del pedido. */
+  const invoicedQty = React.useMemo(() => {
+    const qty = new Map<number, number>();
+    for (const payment of activePayments) {
+      for (const item of payment.items ?? []) {
+        if (item.orderItemId === null) continue;
+        qty.set(item.orderItemId, (qty.get(item.orderItemId) ?? 0) + item.quantity);
+      }
+    }
+    return qty;
+  }, [activePayments]);
+
+  /** Platos del pedido con sus unidades pendientes de cobro. */
+  const itemRows = React.useMemo<ItemRow[]>(() => {
+    if (!isSplit) return [];
+    const rows: ItemRow[] = [];
+    for (const item of items) {
+      const orderItemId = Number(item.id);
+      if (!Number.isInteger(orderItemId)) continue;
+      const already = invoicedQty.get(orderItemId) ?? 0;
+      rows.push({
+        orderItemId,
+        productName: item.productName,
+        unitPrice: item.unitPrice,
+        ordered: item.quantity,
+        available: Math.max(0, item.quantity - already),
+      });
+    }
+    return rows;
+  }, [items, invoicedQty, isSplit]);
+
+  /** Unidades que se cobran de un plato ahora (por defecto, todas las que quedan). */
+  const qtyOf = (row: ItemRow) => selection[row.orderItemId] ?? row.available;
+
+  const selectedSubtotal = React.useMemo(
+    () =>
+      round2(
+        itemRows.reduce(
+          (sum, row) =>
+            sum + (selection[row.orderItemId] ?? row.available) * row.unitPrice,
+          0,
+        ),
+      ),
+    [itemRows, selection],
+  );
+  /** El descuento del pedido se prorratea según el subtotal que se cobra. */
+  const selectedDiscount =
+    subtotalItems > 0 ? round2((discount * selectedSubtotal) / subtotalItems) : 0;
+
+  /** Total facturable de ESTE cobro (sin propina). */
+  const paymentBase = React.useMemo(() => {
+    if (!isSplit) return getTotal();
+    if (mode === 'platos') {
+      const coversAll = itemRows.every(
+        (row) => (selection[row.orderItemId] ?? row.available) >= row.available,
+      );
+      // Al cubrir los platos que quedan, el cobro cierra con el saldo exacto.
+      if (selectedSubtotal > 0 && coversAll) return remaining;
+      return round2(selectedSubtotal - selectedDiscount);
+    }
+    if (mode === 'iguales') {
+      return remaining > 0 ? round2(remaining / splitCount) : 0;
+    }
+    return round2(freeAmount);
+  }, [
+    isSplit,
+    mode,
+    itemRows,
+    selection,
+    selectedSubtotal,
+    selectedDiscount,
+    remaining,
+    splitCount,
+    freeAmount,
+    getTotal,
+  ]);
+
+  /** Base de la propina: sobre lo consumido en este cobro. */
+  const tipBase = isSplit && mode === 'platos' ? selectedSubtotal : paymentBase;
+  const tip = isSplit ? round2(tipBase * tipRate) : getTip();
+  /** Total a cobrar de este pago (incluye la propina). */
+  const payable = round2(paymentBase + tip);
 
   const {
     register,
@@ -125,15 +262,47 @@ export function ChargeDialog({
     defaultValues: { name: '', identification: '', email: '' },
   });
 
-  // Al cerrar el diálogo se olvidan los datos del cliente de la operación.
+  // Al cerrar el diálogo se olvidan los datos de la operación.
   React.useEffect(() => {
-    if (!open) reset({ name: '', identification: '', email: '' });
+    if (!open) {
+      reset({ name: '', identification: '', email: '' });
+      setPayments([]);
+      setMode('platos');
+      setSelection({});
+      setSplitCount(2);
+      setFreeAmount(0);
+    }
   }, [open, reset]);
+
+  // Al abrir se cargan las facturas ya emitidas del pedido (su saldo).
+  React.useEffect(() => {
+    if (!open || orderId === undefined) return;
+    let cancelled = false;
+    void invoiceService
+      .listByOrder(orderId)
+      .then((resp) => {
+        if (cancelled) return;
+        setPayments(resp.code === 200 && Array.isArray(resp.data) ? resp.data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setPayments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, orderId]);
 
   const receivedValue = Number.parseFloat(amountReceived) || 0;
   const hasReceived = amountReceived.trim() !== '';
   /** El cambio se calcula sobre lo que realmente se cobra (con propina). */
   const change = receivedValue - payable;
+
+  const setQty = (orderItemId: number, quantity: number) => {
+    setSelection((prev) => ({ ...prev, [orderItemId]: Math.max(0, quantity) }));
+  };
+
+  /** Se cierra el pedido cuando este cobro cubre todo lo pendiente. */
+  const settlesOrder = isSplit && remaining > 0 && paymentBase >= remaining - 0.01;
 
   const handlePrint = () => {
     window.print();
@@ -165,9 +334,9 @@ export function ChargeDialog({
   };
 
   /**
-   * Guarda la factura real en el backend (`POST /invoices`) y deja el pedido
-   * como `paid` saltando por la matriz de transiciones si hace falta; al
-   * salir de los estados activos la mesa queda disponible.
+   * Guarda la factura de este cobro (`POST /invoices`) y, si cubre todo lo
+   * pendiente, deja el pedido como `paid` saltando por la matriz de
+   * transiciones; si no, mantiene el ticket abierto para cobrar el resto.
    */
   const handleSave = async (data: ChargeFormData) => {
     if (!orderId || !orderStatus) {
@@ -177,6 +346,55 @@ export function ChargeDialog({
         description: 'Carga un pedido de la caja (o una mesa) antes de facturar.',
       });
       return;
+    }
+    if (remaining <= 0) {
+      toast({
+        variant: 'warning',
+        title: '✅ El pedido ya está pagado',
+        description: 'No queda saldo pendiente por cobrar.',
+      });
+      return;
+    }
+
+    let itemsPayload: CreateInvoiceItemPayload[] | undefined;
+    let amountPayload: number | undefined;
+    let labelPayload: string | undefined;
+
+    if (mode === 'platos') {
+      itemsPayload = itemRows
+        .map((row) => ({ orderItemId: row.orderItemId, quantity: qtyOf(row) }))
+        .filter((item) => item.quantity > 0);
+      if (itemsPayload.length === 0) {
+        toast({
+          variant: 'warning',
+          title: '🍽️ Sin platos elegidos',
+          description: 'Selecciona al menos un plato para este pago.',
+        });
+        return;
+      }
+    } else if (mode === 'iguales') {
+      amountPayload = round2(remaining / splitCount);
+      labelPayload = `Partes iguales (${splitCount})`;
+    } else {
+      const amount = round2(freeAmount);
+      if (amount <= 0) {
+        toast({
+          variant: 'warning',
+          title: '💸 Importe no válido',
+          description: 'Escribe cuánto paga esta persona (mayor que cero).',
+        });
+        return;
+      }
+      if (amount > remaining + 0.01) {
+        toast({
+          variant: 'warning',
+          title: '💸 Supera lo pendiente',
+          description: `Solo quedan ${formatCurrency(remaining)} por cobrar.`,
+        });
+        return;
+      }
+      amountPayload = amount;
+      labelPayload = 'Monto libre';
     }
 
     setSaving(true);
@@ -193,23 +411,40 @@ export function ChargeDialog({
         paymentMethod: PAYMENT_METHOD_BY_CART[paymentMethod],
         // La factura nace PENDIENTE: se emite (DIAN) desde Facturación
         status: 'pending',
+        items: itemsPayload,
+        amount: amountPayload,
+        label: labelPayload,
       });
 
       if (invoiceResp.code !== 200 && invoiceResp.code !== 201) {
-        // 409 = la orden ya tenía factura: igual completamos el cobro
-        if (invoiceResp.code !== 409) {
-          toast({
-            variant: 'warning',
-            title: '❌ No se pudo guardar la factura',
-            description: apiErrorMessage(invoiceResp, 'Intenta de nuevo.'),
-          });
-          return;
-        }
         toast({
           variant: 'warning',
-          title: 'ℹ️ La orden ya tenía factura',
-          description: 'Se completa el cobro con la factura existente.',
+          title: '❌ No se pudo guardar la factura',
+          description: apiErrorMessage(invoiceResp, 'Intenta de nuevo.'),
         });
+        return;
+      }
+
+      const invoice = invoiceResp.data;
+      const invoiceTotal = invoice ? Number(invoice.total) : paymentBase;
+      const pendingAfter = round2(remaining - invoiceTotal);
+
+      if (pendingAfter > 0.01) {
+        // Pago parcial: la factura es suya y el pedido sigue abierto.
+        if (invoice) setPayments((prev) => [...prev, invoice]);
+        setSelection({});
+        setFreeAmount(0);
+        setTipRate(0);
+        setAmountReceived('');
+        reset({ name: '', identification: '', email: '' });
+        toast({
+          variant: 'success',
+          title: '💾 Pago parcial guardado',
+          description: `Factura ${
+            invoice?.invoiceNumber ?? ''
+          } registrada. Quedan ${formatCurrency(pendingAfter)} por cobrar.`,
+        });
+        return;
       }
 
       for (const status of STATUS_PATH_TO_PAID[orderStatus]) {
@@ -252,11 +487,197 @@ export function ChargeDialog({
             Cobrar pedido{orderNumber ? ` ${orderNumber}` : ''}
           </DialogTitle>
           <DialogDescription>
-            Los datos del cliente son opcionales; revisa el total y el cambio antes de finalizar.
+            {isSplit
+              ? 'Cuentas separadas: cobra por platos, en partes iguales o con un monto libre. Cada pago genera su factura.'
+              : 'Los datos del cliente son opcionales; revisa el total y el cambio antes de finalizar.'}
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(handleSave)} className="space-y-4">
+          {/* Saldo del pedido (cuentas separadas) */}
+          {isSplit && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-4 py-2.5 text-sm">
+              <div>
+                <span className="text-muted-foreground">Total del pedido</span>
+                <span className="ml-2 font-semibold">{formatCurrency(orderTotal)}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {activePayments.length > 0 && (
+                  <span className="text-muted-foreground">
+                    Pagado{' '}
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      {formatCurrency(paidAmount)}
+                    </span>{' '}
+                    · {activePayments.length}{' '}
+                    {activePayments.length === 1 ? 'factura' : 'facturas'}
+                  </span>
+                )}
+                <span className="text-muted-foreground">
+                  Pendiente{' '}
+                  <span className="font-bold text-primary">
+                    {formatCurrency(remaining)}
+                  </span>
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Modo de reparto de la cuenta */}
+          {isSplit && remaining > 0 && (
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                {SPLIT_MODES.map((option) => (
+                  <Button
+                    key={option.id}
+                    type="button"
+                    size="sm"
+                    variant={mode === option.id ? 'default' : 'outline'}
+                    className="flex-1"
+                    onClick={() => setMode(option.id)}
+                  >
+                    {option.label}
+                  </Button>
+                ))}
+              </div>
+
+              {mode === 'platos' && (
+                <div className="max-h-56 space-y-1 overflow-y-auto rounded-lg border px-3 py-2">
+                  {itemRows.length === 0 ? (
+                    <p className="py-4 text-center text-sm text-muted-foreground">
+                      Este pedido no tiene platos por cobrar.
+                    </p>
+                  ) : (
+                    itemRows.map((row) => {
+                      const quantity = qtyOf(row);
+                      const soldOut = row.available === 0;
+                      return (
+                        <div
+                          key={row.orderItemId}
+                          className="flex items-center gap-2 py-1 text-sm"
+                        >
+                          <Checkbox
+                            aria-label={`Elegir ${row.productName}`}
+                            checked={quantity > 0}
+                            disabled={soldOut || saving}
+                            onCheckedChange={(checked) =>
+                              setQty(row.orderItemId, checked === true ? row.available : 0)
+                            }
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium">{row.productName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatCurrency(row.unitPrice)} c/u
+                              {soldOut
+                                ? ' · ya cobrado'
+                                : row.available < row.ordered
+                                  ? ` · quedan ${row.available}`
+                                  : ''}
+                            </p>
+                          </div>
+                          {!soldOut && (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7"
+                                disabled={saving || quantity <= 0}
+                                onClick={() => setQty(row.orderItemId, quantity - 1)}
+                              >
+                                <Minus className="h-3 w-3" />
+                              </Button>
+                              <span className="w-6 text-center tabular-nums">
+                                {quantity}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7"
+                                disabled={saving || quantity >= row.available}
+                                onClick={() => setQty(row.orderItemId, quantity + 1)}
+                              >
+                                <Plus className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          )}
+                          <span className="w-20 text-right tabular-nums">
+                            {formatCurrency(quantity * row.unitPrice)}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {mode === 'iguales' && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
+                  <div>
+                    <p className="text-sm font-medium">Dividir lo pendiente entre</p>
+                    <p className="text-xs text-muted-foreground">
+                      Cada persona paga{' '}
+                      <span className="font-semibold text-foreground">
+                        {formatCurrency(
+                          remaining > 0 ? round2(remaining / splitCount) : 0,
+                        )}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      disabled={saving || splitCount <= 1}
+                      onClick={() => setSplitCount((count) => Math.max(1, count - 1))}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </Button>
+                    <span className="w-10 text-center text-base font-semibold tabular-nums">
+                      {splitCount}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8"
+                      disabled={saving || splitCount >= 20}
+                      onClick={() => setSplitCount((count) => Math.min(20, count + 1))}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {mode === 'libre' && (
+                <div className="grid gap-2 rounded-lg border px-4 py-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="charge-free-amount">¿Cuánto paga esta persona?</Label>
+                    <MoneyInput
+                      id="charge-free-amount"
+                      placeholder="0.00"
+                      value={freeAmount}
+                      onValueChange={(value) =>
+                        setFreeAmount(Number.isFinite(value) ? value : 0)
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Quedarían pendientes</Label>
+                    <div className="flex h-9 items-center rounded-md border bg-muted/30 px-3">
+                      <span className="text-sm font-semibold">
+                        {formatCurrency(Math.max(0, remaining - round2(freeAmount)))}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Datos del cliente (opcionales) */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -302,12 +723,37 @@ export function ChargeDialog({
             </div>
           </div>
 
-          {/* Resumen de la cuenta */}
+          {/* Resumen de este cobro */}
           <div className="space-y-2 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Subtotal</span>
-              <span>{formatCurrency(subtotal)}</span>
-            </div>
+            {isSplit ? (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    {mode === 'platos'
+                      ? 'Subtotal de esta cuenta'
+                      : 'Importe de esta cuenta'}
+                  </span>
+                  <span>
+                    {formatCurrency(mode === 'platos' ? selectedSubtotal : paymentBase)}
+                  </span>
+                </div>
+                {mode === 'platos' && selectedDiscount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Descuento prorrateado
+                    </span>
+                    <span className="text-destructive">
+                      −{formatCurrency(selectedDiscount)}
+                    </span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Subtotal</span>
+                <span>{formatCurrency(subtotalItems)}</span>
+              </div>
+            )}
             <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">
                 Propina ({Math.round(tipRate * 100)}%)
@@ -319,7 +765,7 @@ export function ChargeDialog({
               </span>
               <span>{formatCurrency(tip)}</span>
             </div>
-            {discount > 0 && (
+            {!isSplit && discount > 0 && (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Descuento</span>
                 <span className="text-destructive">−{formatCurrency(discount)}</span>
@@ -327,12 +773,19 @@ export function ChargeDialog({
             )}
             <div className="flex justify-between">
               <span className="text-muted-foreground">Total factura</span>
-              <span>{formatCurrency(total)}</span>
+              <span>{formatCurrency(paymentBase)}</span>
             </div>
             <div className="flex justify-between border-t pt-2 text-base font-bold">
               <span>Total a pagar</span>
               <span className="text-primary">{formatCurrency(payable)}</span>
             </div>
+            {isSplit && !settlesOrder && remaining > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Después de este pago quedarán{' '}
+                {formatCurrency(round2(remaining - paymentBase))} por cobrar en el
+                pedido.
+              </p>
+            )}
           </div>
 
           {/* Efectivo recibido y cambio */}
@@ -392,7 +845,11 @@ export function ChargeDialog({
             </div>
             <Button type="submit" className="gap-2" disabled={saving}>
               <FileText className="h-4 w-4" />
-              {saving ? 'Guardando…' : 'Guardar factura'}
+              {saving
+                ? 'Guardando…'
+                : settlesOrder
+                  ? 'Guardar factura y saldar'
+                  : 'Cobrar esta parte'}
             </Button>
           </DialogFooter>
         </form>

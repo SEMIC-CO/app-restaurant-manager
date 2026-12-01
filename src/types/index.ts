@@ -166,6 +166,51 @@ export interface UpdateHeadquarterPayload {
   cityId?: number;
 }
 
+// Restaurante de la sede (API /restaurants/mine) — relación 1:1 con la sede
+export interface Restaurant {
+  id: number;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  tipNotice: string | null;
+  headquarterId: number;
+}
+
+/** Respuesta de `GET`/`POST`/`PUT /restaurants/mine`. */
+export interface MyRestaurantView {
+  headquarter: Headquarters;
+  restaurant: Restaurant | null;
+}
+
+/** Alta (`POST /restaurants/mine`): solo los campos editables del restaurante. */
+export interface CreateRestaurantPayload {
+  logoUrl?: string;
+  description?: string;
+  phone?: string;
+  whatsapp?: string;
+  tipNotice?: string;
+}
+
+/**
+ * Guardado conjunto (`PUT /restaurants/mine`): datos editables de la sede y
+ * del restaurante en el mismo body. Ausente = conservar; string vacío en los
+ * campos del restaurante los deja en `null`.
+ */
+export interface UpdateMyRestaurantPayload {
+  name?: string;
+  address?: string;
+  countryId?: number;
+  departamentId?: number;
+  cityId?: number;
+  logoUrl?: string;
+  description?: string;
+  phone?: string;
+  whatsapp?: string;
+  tipNotice?: string;
+}
+
 // Registro (API /auth/register)
 export interface RegisterPayload {
   name: string;
@@ -822,6 +867,23 @@ export type ApiInvoiceStatus = 'pending' | 'emitted' | 'cancelled';
 /** Método de pago que acepta `invoices.payment_method` (BD: CHECK propio). */
 export type InvoicePaymentMethod = 'Cash' | 'Card' | 'Transfer';
 
+/** Renglón facturado de una factura (cuentas separadas: pagos por platos). */
+export interface ApiInvoiceItem {
+  id: number;
+  invoiceId: number;
+  /**
+   * Plato del pedido que cubre este renglón. `null` en los pagos por importe
+   * (partes iguales / monto libre) y en facturas antiguas sin renglones.
+   */
+  orderItemId: number | null;
+  productId: number | null;
+  /** Nombre congelado al facturar (el catálogo puede cambiar después). */
+  productName: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
 /** Factura generada (`POST /invoices`, `GET /invoices/:id`). */
 export interface ApiInvoice {
   id: number;
@@ -841,9 +903,23 @@ export interface ApiInvoice {
   status: ApiInvoiceStatus;
   companyId: number | null;
   userId: number | null;
+  /** Renglones facturados; vacío en facturas antiguas. */
+  items?: ApiInvoiceItem[];
 }
 
-/** Payload de `POST /invoices` (solo `orderId` es obligatorio). */
+/** Plato del pedido que cubre un pago parcial por platos. */
+export interface CreateInvoiceItemPayload {
+  orderItemId: number;
+  /** Unidades enteras de ese plato que se cobran ahora. */
+  quantity: number;
+}
+
+/**
+ * Payload de `POST /invoices` (solo `orderId` es obligatorio).
+ * Con `items` se registra un pago **por platos**; con `amount`, un pago
+ * **por importe** (partes iguales o monto libre); sin ambos, la factura
+ * cubre el pedido completo.
+ */
 export interface CreateInvoicePayload {
   orderId: number;
   customerName?: string;
@@ -853,6 +929,12 @@ export interface CreateInvoicePayload {
   voluntaryTip?: number;
   paymentMethod?: InvoicePaymentMethod;
   status?: ApiInvoiceStatus;
+  /** Pago por platos (cuentas separadas). */
+  items?: CreateInvoiceItemPayload[];
+  /** Pago por importe (partes iguales / monto libre). */
+  amount?: number;
+  /** Descripción del pago por importe (p. ej. "Partes iguales (1/3)"). */
+  label?: string;
 }
 
 /** Query de `GET /invoices` (fechas en formato `AAAA-MM-DD`). */
@@ -861,6 +943,8 @@ export interface ListInvoicesParams {
   limit?: number;
   search?: string;
   status?: ApiInvoiceStatus;
+  /** Filtra por pedido (varias facturas por pedido). */
+  orderId?: number;
   dateFrom?: string;
   dateTo?: string;
 }

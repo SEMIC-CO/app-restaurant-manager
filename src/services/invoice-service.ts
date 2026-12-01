@@ -11,13 +11,19 @@ import type {
 
 /**
  * Servicio de facturas — espejo de InvoicesController
- * (create, list, getByOrder, getById, updateStatus, remove). Alcance empresa.
+ * (create, list, listByOrder, getById, updateStatus). Alcance empresa.
  *
  * La caja usa `create` al cobrar: guarda la factura (con la propina
- * voluntaria aparte en `voluntary_tip`) y deja el pedido como `paid`.
+ * voluntaria aparte en `voluntary_tip`) y, si el pago cubre el pedido
+ * completo, lo deja como `paid`. Un pedido puede generar varias facturas
+ * (cuentas separadas): pagos por platos (`items`) o por importe (`amount`).
  */
 class InvoiceService {
-    /** Genera la factura de una orden. `409` si la orden ya tiene factura. */
+    /**
+     * Registra una factura de una orden: completa (sin `items` ni `amount`),
+     * por platos (`items`) o por importe (`amount`). La completa solo se
+     * permite si la orden aún no tiene facturas (`409`).
+     */
     async create(payload: CreateInvoicePayload): Promise<ApiResponse<ApiInvoice>> {
         return apiFetch<ApiResponse<ApiInvoice>>('invoices', {
             method: 'POST',
@@ -25,16 +31,19 @@ class InvoiceService {
         });
     }
 
-    /** Factura de una orden (`404` si aún no existe). */
-    async getByOrder(orderId: number): Promise<ApiResponse<ApiInvoice>> {
-        return apiFetch<ApiResponse<ApiInvoice>>(`invoices/by-order/${orderId}`, {
+    /**
+     * Facturas de una orden (cuentas separadas), de la más antigua a la más
+     * reciente. Vacía si el pedido aún no se ha cobrado.
+     */
+    async listByOrder(orderId: number): Promise<ApiResponse<ApiInvoice[]>> {
+        return apiFetch<ApiResponse<ApiInvoice[]>>(`invoices/by-order/${orderId}`, {
             method: 'GET',
         });
     }
 
     /**
      * Listado paginado de facturas (alcance empresa): `search` por número/cliente,
-     * `status` y rango de fechas `dateFrom`/`dateTo` (AAAA-MM-DD).
+     * `status`, `orderId` y rango de fechas `dateFrom`/`dateTo` (AAAA-MM-DD).
      */
     async list(params: ListInvoicesParams = {}): Promise<ApiResponse<Paginated<ApiInvoice>>> {
         return apiFetch<ApiResponse<Paginated<ApiInvoice>>>(
@@ -43,6 +52,7 @@ class InvoiceService {
                 limit: params.limit ?? 100,
                 search: params.search,
                 status: params.status,
+                orderId: params.orderId,
                 dateFrom: params.dateFrom,
                 dateTo: params.dateTo,
             })}`,

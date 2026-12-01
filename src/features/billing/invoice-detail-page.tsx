@@ -49,8 +49,9 @@ function rateOf(amount: number, subtotal: number): number {
 }
 
 /**
- * Detalle de factura con datos reales: `GET /invoices/:id` más los ítems del
- * pedido asociado (`GET /orders/:id`) para el resumen de productos.
+ * Detalle de factura con datos reales: `GET /invoices/:id` con sus renglones
+ * propios (cuentas separadas) y, si la factura no tiene renglones (antiguas),
+ * los ítems del pedido asociado (`GET /orders/:id`) para el resumen.
  */
 export function InvoiceDetailPage() {
   const { invoiceId } = useParams();
@@ -208,14 +209,28 @@ export function InvoiceDetailPage() {
     address: order?.address || '—',
   };
 
-  const products = (order?.items ?? []).map((item) => ({
-    id: String(item.id),
-    name: nameByProduct.get(item.productId) ?? `Producto #${item.productId}`,
-    description: '',
-    quantity: item.quantity,
-    unitPrice: Number(item.unitPrice),
-    subtotal: Number(item.subtotal),
-  }));
+  // Los renglones propios de la factura (cuentas separadas: un pedido puede
+  // generar varias facturas, cada una con sus platos). Las facturas antiguas
+  // no tienen renglones y se muestren los del pedido completo.
+  const products =
+    invoice?.items && invoice.items.length > 0
+      ? invoice.items.map((item) => ({
+          id: `inv-${item.id}`,
+          name: item.productName,
+          description:
+            item.orderItemId === null ? 'Pago por importe' : '',
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+          subtotal: Number(item.subtotal),
+        }))
+      : (order?.items ?? []).map((item) => ({
+          id: String(item.id),
+          name: nameByProduct.get(item.productId) ?? `Producto #${item.productId}`,
+          description: '',
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+          subtotal: Number(item.subtotal),
+        }));
 
   const payment = {
     subtotal,
