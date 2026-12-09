@@ -3,6 +3,7 @@ import type {
     ApiResponse,
     CreateRestaurantPayload,
     MyRestaurantView,
+    RestaurantStatus,
     UpdateMyRestaurantPayload,
 } from '@/types';
 
@@ -45,6 +46,23 @@ class RestaurantService {
             method: 'PUT',
             body: JSON.stringify(payload),
         });
+    }
+
+    /**
+     * Cambia el estado de la carta digital (`draft` ↔ `active`, también
+     * `suspended`). Solo `active` publica en `/public/menu/:slug`.
+     * Responde `404` si la sede aún no tiene restaurante.
+     */
+    async updateStatus(
+        status: RestaurantStatus,
+    ): Promise<ApiResponse<MyRestaurantView>> {
+        return apiFetch<ApiResponse<MyRestaurantView>>(
+            'restaurants/mine/status',
+            {
+                method: 'PUT',
+                body: JSON.stringify({ status }),
+            },
+        );
     }
 
     /**

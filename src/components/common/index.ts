@@ -58,6 +58,7 @@ export {
   inventoryUnitLabel,
 } from './inventory-labels';
 export { ConfigSidebar } from './config-sidebar';
+export { CartaVirtualCard } from './carta-virtual-card';
 export { MobileSidebarDrawer } from './mobile-sidebar-drawer';
 export { FilterTabs } from './filter-tabs';
 export type { FilterTabItem } from './filter-tabs';

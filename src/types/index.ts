@@ -167,6 +167,9 @@ export interface UpdateHeadquarterPayload {
 }
 
 // Restaurante de la sede (API /restaurants/mine) — relación 1:1 con la sede
+/** Estados de la carta digital ( CHECK `ck_restaurants_status` ). */
+export type RestaurantStatus = 'draft' | 'active' | 'suspended';
+
 export interface Restaurant {
   id: number;
   slug: string;
@@ -176,12 +179,15 @@ export interface Restaurant {
   whatsapp: string | null;
   tipNotice: string | null;
   headquarterId: number;
+  status: RestaurantStatus;
 }
 
-/** Respuesta de `GET`/`POST`/`PUT /restaurants/mine`. */
+/** Respuesta de `GET`/`POST`/`PUT`/`POST image /restaurants/mine`. */
 export interface MyRestaurantView {
   headquarter: Headquarters;
   restaurant: Restaurant | null;
+  /** URL de la carta digital de la sede; `null` mientras no exista. */
+  cartaUrl: string | null;
 }
 
 /** Alta (`POST /restaurants/mine`): solo los campos editables del restaurante. */

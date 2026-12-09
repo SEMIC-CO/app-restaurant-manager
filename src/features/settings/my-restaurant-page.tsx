@@ -11,7 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ConfigLayout } from '@/app/layout';
-import { ConfigSidebar } from '@/components/common';
+import { CartaVirtualCard, ConfigSidebar } from '@/components/common';
 import {
   Button,
   Card,
@@ -38,6 +38,7 @@ import type {
   Country,
   Departament,
   MyRestaurantView,
+  RestaurantStatus,
   UpdateMyRestaurantPayload,
 } from '@/types';
 
@@ -445,6 +446,41 @@ export function MyRestaurantPage() {
     }
   };
 
+  /**
+   * Activa o desactiva la carta digital desde la tarjeta "Ver mi carta
+   * virtual". Reemplaza la vista con la respuesta del servidor para que el
+   * badge, el QR y el enlace queden al día.
+   */
+  const handleStatusChange = async (status: RestaurantStatus) => {
+    try {
+      const resp = await restaurantService.updateStatus(status);
+      if (resp.code === 200 && resp.data) {
+        setView(resp.data);
+        toast({
+          variant: status === 'active' ? 'success' : 'default',
+          title:
+            status === 'active' ? 'Carta digital activada' : 'Carta desactivada',
+          description:
+            status === 'active'
+              ? 'Tus comensales ya pueden abrir la carta con el QR.'
+              : 'El QR y el enlace dejan de publicar la carta.',
+        });
+        return;
+      }
+      toast({
+        variant: 'warning',
+        title: 'No se pudo cambiar el estado',
+        description: apiErrorMessage(resp, 'Intenta de nuevo en unos segundos.'),
+      });
+    } catch {
+      toast({
+        variant: 'warning',
+        title: 'Sin conexión',
+        description: 'No se pudo contactar con el servidor.',
+      });
+    }
+  };
+
   const hasRestaurant = Boolean(view?.restaurant);
 
   return (
@@ -768,6 +804,14 @@ export function MyRestaurantPage() {
                 </Button>
               </div>
             </form>
+          )}
+
+          {view && view.cartaUrl && view.restaurant && (
+            <CartaVirtualCard
+              cartaUrl={view.cartaUrl}
+              status={view.restaurant.status}
+              onStatusChange={handleStatusChange}
+            />
           )}
         </div>
       }
