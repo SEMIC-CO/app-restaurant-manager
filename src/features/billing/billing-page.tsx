@@ -216,6 +216,24 @@ export function BillingPage() {
                   </div>
                 </div>
 
+                {/* Móvil/tablet: el aside de filtros no se pinta (lg+), así que
+                    el panel de búsqueda y períodos vive aquí dentro. */}
+                <div className="lg:hidden">
+                  <BillingSidebar
+                    variant="inline"
+                    searchQuery={searchQuery}
+                    onSearchChange={setSearchQuery}
+                    activePeriod={activePeriod}
+                    onPeriodChange={(period) =>
+                      setActivePeriod(period as PeriodId)
+                    }
+                    dateFrom={dateFrom}
+                    dateTo={dateTo}
+                    onDateFromChange={setDateFrom}
+                    onDateToChange={setDateTo}
+                  />
+                </div>
+
                 {loading ? (
                   <div className="flex flex-col items-center justify-center rounded-lg border border-dashed bg-card py-16 text-center">
                     <span className="text-4xl">⏳</span>

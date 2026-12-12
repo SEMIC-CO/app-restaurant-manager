@@ -481,7 +481,7 @@ export function ChargeDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             Cobrar pedido{orderNumber ? ` ${orderNumber}` : ''}
@@ -493,7 +493,12 @@ export function ChargeDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(handleSave)} className="space-y-4">
+        <form
+          onSubmit={handleSubmit(handleSave)}
+          className="flex min-h-0 flex-1 flex-col gap-4"
+        >
+          {/* Zona con scroll: todo el contenido salvo las acciones */}
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
           {/* Saldo del pedido (cuentas separadas) */}
           {isSplit && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 px-4 py-2.5 text-sm">
@@ -820,7 +825,9 @@ export function ChargeDialog({
             </div>
           </div>
 
-          <DialogFooter className="gap-2 sm:justify-between">
+          </div>
+
+          <DialogFooter className="shrink-0 gap-2 sm:justify-between">
             <div className="flex gap-2">
               <Button
                 type="button"
