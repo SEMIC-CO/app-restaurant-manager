@@ -8,6 +8,7 @@ export { TablesGrid } from './tables-grid';
 export { OrderDetailPanel } from './order-detail-panel';
 export { OrderCard } from './order-card';
 export { CashierFilters, type CashierView } from './cashier-filters';
+export { CashRegisterTitle } from './cash-register-title';
 export { ChargeDialog } from './charge-dialog';
 export {
   ORDER_TYPE_LABELS,
@@ -19,3 +20,5 @@ export {
 export { SaleSummarySidebar } from './sale-summary-sidebar';
 export { CartFab } from './cart-fab';
 export { CheckoutInvoiceCard } from './checkout-invoice-card';
+export { OrdersFooter } from './orders-footer';
+export { CashierFooter } from './cashier-footer';

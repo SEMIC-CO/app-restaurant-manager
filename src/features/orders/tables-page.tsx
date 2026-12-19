@@ -30,6 +30,14 @@ export function TablesPage() {
       : allTables.filter((table) => String(table.sectionId) === activeSection);
 
   const handleSelectTable = (table: FloorTable) => {
+    // Mesa ocupada: abrir el detalle de SU pedido en Pedidos (el estado de
+    // navegación lo preselecciona allí). Mesa libre: tomar pedido nuevo.
+    if (table.floorStatus === 'occupied') {
+      navigate('/pedidos', {
+        state: table.orderId ? { selectedOrderId: table.orderId } : undefined,
+      });
+      return;
+    }
     navigate('/pedidos/nuevo', { state: { mesa: table } });
   };
 
@@ -79,11 +87,13 @@ export function TablesPage() {
             />
           </div>
 
-          {/* Grid de mesas */}
+          {/* Grid de mesas: las ocupadas también son clicables (abren el
+              detalle del pedido en /pedidos). */}
           <TablesGrid
             tables={tables}
             onSelectTable={handleSelectTable}
             loading={loading}
+            allowOccupied
           />
         </div>
       </div>

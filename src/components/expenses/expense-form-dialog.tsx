@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
@@ -23,13 +23,16 @@ import {
   Textarea,
 } from '@/components/ui';
 import { toISODate } from '@/utils';
-import type { Expense } from '@/types';
+import type { ApiCashRegister, Expense } from '@/types';
 
 /** Sentinel para "sin categoría" (Radix Select no admite value vacío). */
 const NO_CATEGORY = 'none';
 
 /** Sentinel para "sin método de pago". */
 const NO_PAYMENT_METHOD = 'none';
+
+/** Sentinel para "sin caja" en el pago en efectivo. */
+const NO_REGISTER = 'none';
 
 const PAYMENT_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'Cash', label: 'Efectivo' },
@@ -82,6 +85,8 @@ const expenseSchema = z.object({
     .min(0.01, 'El monto debe ser mayor a cero'),
   expenseDate: z.string().min(1, 'Selecciona la fecha del gasto'),
   paymentMethod: z.string(),
+  /** Caja pagadora en efectivo (select con sentinel `none` = sin caja). */
+  cashRegisterId: z.string(),
   notes: z.string().max(2000, 'Máximo 2000 caracteres'),
 });
 
@@ -92,6 +97,8 @@ interface ExpenseFormDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Gasto en edición; sin él, el diálogo opera en modo creación. */
   expense?: Expense | null;
+  /** Cajas de la sede: opciones del selector cuando el pago es en efectivo. */
+  registers: ApiCashRegister[];
   onSubmit: (values: ExpenseFormData) => Promise<void>;
 }
 
@@ -105,6 +112,7 @@ export function ExpenseFormDialog({
   open,
   onOpenChange,
   expense,
+  registers,
   onSubmit,
 }: ExpenseFormDialogProps) {
   const {
@@ -121,6 +129,7 @@ export function ExpenseFormDialog({
       amount: 0,
       expenseDate: toISODate(),
       paymentMethod: NO_PAYMENT_METHOD,
+      cashRegisterId: NO_REGISTER,
       notes: '',
     },
   });
@@ -133,6 +142,10 @@ export function ExpenseFormDialog({
         amount: expense.amount,
         expenseDate: expense.expenseDate,
         paymentMethod: expense.paymentMethod ?? NO_PAYMENT_METHOD,
+        cashRegisterId:
+          expense.cashRegisterId != null
+            ? String(expense.cashRegisterId)
+            : NO_REGISTER,
         notes: expense.notes ?? '',
       });
     } else if (!open) {
@@ -142,10 +155,14 @@ export function ExpenseFormDialog({
         amount: 0,
         expenseDate: toISODate(),
         paymentMethod: NO_PAYMENT_METHOD,
+        cashRegisterId: NO_REGISTER,
         notes: '',
       });
     }
   }, [open, expense, reset]);
+
+  /** El pago en efectivo habilita el selector de la caja que paga. */
+  const paymentMethod = useWatch({ control, name: 'paymentMethod' });
 
   const handleFormSubmit = async (values: ExpenseFormData) => {
     await onSubmit(values);
@@ -295,6 +312,39 @@ export function ExpenseFormDialog({
               />
             </div>
           </div>
+
+          {/* Pago en efectivo: la caja de la que sale la plata */}
+          {paymentMethod === 'Cash' && (
+            <div className="space-y-2">
+              <Label htmlFor="expense-cash-register">Caja</Label>
+              <Controller
+                control={control}
+                name="cashRegisterId"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <SelectTrigger id="expense-cash-register">
+                      <SelectValue placeholder="Selecciona la caja que paga" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NO_REGISTER}>Sin caja</SelectItem>
+                      {registers.map((register) => (
+                        <SelectItem
+                          key={register.id}
+                          value={String(register.id)}
+                        >
+                          {register.name} · {register.code}
+                          {!register.isActive ? ' (inactiva)' : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+              />
+              <p className="text-xs text-muted-foreground">
+                Caja de la que sale el efectivo para este gasto.
+              </p>
+            </div>
+          )}
 
           {/* Notas */}
           <div className="space-y-2">

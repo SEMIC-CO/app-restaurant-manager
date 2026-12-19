@@ -2,7 +2,11 @@ import * as React from 'react';
 
 import type { ToastActionElement, ToastProps } from '@/components/ui/toast';
 
-const TOAST_LIMIT = 1;
+/**
+ * Avisos simultáneos en pantalla: 2 para que el toast de una notificación
+ * (3 s) no desaparezca de golpe si justo entra otro aviso del sistema.
+ */
+const TOAST_LIMIT = 2;
 const TOAST_REMOVE_DELAY = 5000;
 /**
  * Duración por defecto de TODOS los avisos (ms): se muestran y se ocultan

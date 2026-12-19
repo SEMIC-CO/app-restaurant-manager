@@ -21,6 +21,7 @@ import {
   Truck,
   UserPlus,
   Users,
+  Vault,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   Truck,
   UserPlus,
   Users,
+  Vault,
   Wallet,
 };
 

@@ -84,7 +84,7 @@ export type InventoryItemFormSubmit = Omit<
 interface InventoryItemFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Si se pasa, el diálogo edita el artículo; si no, crea uno nuevo. */
+  /** Si se pasa, el diálogo edita el producto; si no, crea uno nuevo. */
   entity?: ApiInventoryItem;
   /** Categorías de la empresa para el selector. */
   categories: ApiInventoryCategory[];
@@ -94,7 +94,7 @@ interface InventoryItemFormDialogProps {
 }
 
 /**
- * Formulario de artículo de inventario (crear/editar). El diálogo se cierra
+ * Formulario de producto de inventario (crear/editar). El diálogo se cierra
  * solo si `onSubmit` resuelve; si lanza, permanece abierto.
  */
 export function InventoryItemFormDialog({
@@ -180,7 +180,7 @@ export function InventoryItemFormDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      console.error('Error guardando artículo de inventario:', error);
+      console.error('Error guardando producto de inventario:', error);
     }
   };
 
@@ -190,11 +190,11 @@ export function InventoryItemFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto overscroll-contain">
         <DialogHeader>
-          <DialogTitle>{entity ? 'Editar Artículo' : 'Nuevo Artículo'}</DialogTitle>
+          <DialogTitle>{entity ? 'Editar Producto' : 'Nuevo Producto'}</DialogTitle>
           <DialogDescription>
             {entity
-              ? 'Actualiza los datos del artículo de inventario'
-              : 'Registra un artículo para controlar su stock por sede'}
+              ? 'Actualiza los datos del producto de inventario'
+              : 'Registra un producto para controlar su stock por sede'}
           </DialogDescription>
         </DialogHeader>
 
@@ -333,7 +333,7 @@ export function InventoryItemFormDialog({
           </div>
 
           {/* El costo no se digita: lo calculan las entradas. El precio de
-              venta vive en el producto, no en el artículo. */}
+              venta vive en el producto, no en el producto. */}
           <div className="rounded-lg border bg-muted/40 px-3 py-2.5">
             <div className="flex items-baseline justify-between gap-3">
               <Label className="text-sm font-medium">Costo vigente</Label>
@@ -344,7 +344,7 @@ export function InventoryItemFormDialog({
             <p className="mt-1 text-xs text-muted-foreground">
               {entity
                 ? 'Se recalcula solo con cada entrada (promedio ponderado de lo comprado). El precio de venta se define en el producto, no aquí.'
-                : 'Se calcula automáticamente al registrar las entradas de este artículo.'}
+                : 'Se calcula automáticamente al registrar las entradas de este producto.'}
             </p>
           </div>
 
@@ -354,7 +354,7 @@ export function InventoryItemFormDialog({
                 Controlar stock
               </Label>
               <p className="text-xs text-muted-foreground">
-                Sin control no se admiten movimientos del artículo
+                Sin control no se admiten movimientos del producto
               </p>
             </div>
             <Controller
@@ -379,7 +379,7 @@ export function InventoryItemFormDialog({
                 Permitir configuración en el menú del cliente
               </Label>
               <p className="text-xs text-muted-foreground">
-                El cliente podrá personalizar este artículo al hacer su pedido
+                El cliente podrá personalizar este producto al hacer su pedido
               </p>
             </div>
             <Controller
@@ -398,7 +398,7 @@ export function InventoryItemFormDialog({
           <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
             <div>
               <Label htmlFor="inventory-item-active" className="text-sm font-medium">
-                Artículo activo
+                Producto activo
               </Label>
               <p className="text-xs text-muted-foreground">
                 Los inactivos no admiten nuevos movimientos

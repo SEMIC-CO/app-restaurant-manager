@@ -90,7 +90,7 @@ export function InventoryMovementVoidDialog({
 
         <div className="rounded-lg border bg-muted/40 p-4 text-sm space-y-2">
           <div className="flex justify-between gap-4">
-            <span className="text-muted-foreground">Artículo</span>
+            <span className="text-muted-foreground">Producto</span>
             <span className="text-right font-medium">
               {movement.itemName || `#${movement.inventoryItemId}`}
             </span>
@@ -127,7 +127,7 @@ export function InventoryMovementVoidDialog({
             />
             <p className="text-xs text-muted-foreground">
               {feedsCost
-                ? 'Al anular una entrada o un stock inicial, el costo vigente del artículo se recalcula al instante con sus entradas restantes.'
+                ? 'Al anular una entrada o un stock inicial, el costo vigente del producto se recalcula al instante con sus entradas restantes.'
                 : 'El stock de la sede se recalcula al instante con el resto de los movimientos.'}
             </p>
             {errors.reason && (

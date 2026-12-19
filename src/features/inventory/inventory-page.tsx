@@ -9,8 +9,8 @@ import {
 } from '@/components/inventory';
 
 const TABS = [
-  { id: 'items', label: 'Artículos' },
   { id: 'categories', label: 'Categorías' },
+  { id: 'items', label: 'Productos' },
   { id: 'movements', label: 'Movimientos' },
   { id: 'units', label: 'Unidades de medida' },
 ] as const;
@@ -19,11 +19,11 @@ type TabId = (typeof TABS)[number]['id'];
 
 /**
  * Módulo de Inventario (grupo PRINCIPAL del sidebar): una sola ruta
- * `/inventario` con cuatro pestañas — Artículos (con stock por sede),
- * Categorías, Movimientos (kardex) y el catálogo global de unidades.
+ * `/inventario` con cuatro pestañas — Categorías, Productos (con stock por
+ * sede), Movimientos (kardex) y el catálogo global de unidades.
  */
 export function InventoryPage() {
-  const [activeTab, setActiveTab] = React.useState<TabId>('items');
+  const [activeTab, setActiveTab] = React.useState<TabId>('categories');
 
   return (
     <ConfigLayout
@@ -34,7 +34,7 @@ export function InventoryPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Inventario</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Administra los artículos, sus categorías, unidades de medida y
+              Administra los productos, sus categorías, unidades de medida y
               los movimientos de stock de tu sede
             </p>
           </div>

@@ -29,7 +29,7 @@ import type {
 } from '@/types';
 
 /**
- * Configuración de `inventory_item_units` por artículo: selector de artículo
+ * Configuración de `inventory_item_units` por producto: selector de producto
  * arriba y, con él elegido, la tabla de sus unidades (base + alternativas)
  * con factor de conversión, flags y código de barras.
  */
@@ -60,7 +60,7 @@ export function InventoryItemUnitsPanel() {
     })();
   }, []);
 
-  // Artículos para el selector (búsqueda en el servidor, límite holgado)
+  // Productos para el selector (búsqueda en el servidor, límite holgado)
   React.useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
@@ -85,7 +85,7 @@ export function InventoryItemUnitsPanel() {
     };
   }, [itemSearch]);
 
-  // Unidades del artículo elegido
+  // Unidades del producto elegido
   const loadUnits = React.useCallback(async (itemId: number) => {
     setUnitsLoading(true);
     try {
@@ -99,7 +99,7 @@ export function InventoryItemUnitsPanel() {
           title: '❌ Error al cargar unidades',
           description: apiErrorMessage(
             resp,
-            'No se pudieron cargar las unidades del artículo.',
+            'No se pudieron cargar las unidades del producto.',
           ),
         });
       }
@@ -129,7 +129,7 @@ export function InventoryItemUnitsPanel() {
   const unitCatalog = (measurementUnitId: number) =>
     measurementUnits.find((unit) => unit.id === measurementUnitId) ?? null;
 
-  /** Unidad base del artículo (fila `isBaseUnit` del listado). */
+  /** Unidad base del producto (fila `isBaseUnit` del listado). */
   const baseUnitRow = units.find((unit) => unit.isBaseUnit) ?? null;
   const baseUnitCatalog = baseUnitRow
     ? unitCatalog(baseUnitRow.measurementUnitId)
@@ -149,7 +149,7 @@ export function InventoryItemUnitsPanel() {
     return `1 ${abbrev} = ${unit.conversionFactor} ${baseAbbrev}`;
   };
 
-  /** Unidades del catálogo que el artículo aún no tiene configuradas. */
+  /** Unidades del catálogo que el producto aún no tiene configuradas. */
   const availableUnitOptions = React.useMemo(() => {
     const configured = new Set(units.map((unit) => unit.measurementUnitId));
     return measurementUnits.filter(
@@ -194,14 +194,14 @@ export function InventoryItemUnitsPanel() {
         variant: 'success',
         title: isEdit ? '✅ Unidad actualizada' : '✅ Unidad agregada',
         description: isEdit
-          ? 'La unidad del artículo se ha actualizado correctamente.'
-          : 'La unidad se ha agregado al artículo correctamente.',
+          ? 'La unidad del producto se ha actualizado correctamente.'
+          : 'La unidad se ha agregado al producto correctamente.',
       });
       await loadUnits(itemId);
     } else {
       const message = apiErrorMessage(
         resp,
-        'Ocurrió un error al guardar la unidad del artículo.',
+        'Ocurrió un error al guardar la unidad del producto.',
       );
       toast({
         variant: 'warning',
@@ -215,7 +215,7 @@ export function InventoryItemUnitsPanel() {
     }
   };
 
-  // Eliminar = quitar la fila del artículo (el backend rechaza la base con 409)
+  // Eliminar = quitar la fila del producto (el backend rechaza la base con 409)
   const handleDeleteUnit = async (unit: ApiInventoryItemUnit) => {
     if (!selectedItemId) return;
     const catalog = unitCatalog(unit.measurementUnitId);
@@ -225,7 +225,7 @@ export function InventoryItemUnitsPanel() {
 
     if (
       !window.confirm(
-        `¿Seguro que quieres quitar la unidad "${label}" de este artículo?`,
+        `¿Seguro que quieres quitar la unidad "${label}" de este producto?`,
       )
     )
       return;
@@ -238,11 +238,11 @@ export function InventoryItemUnitsPanel() {
       toast({
         variant: 'success',
         title: '✅ Unidad eliminada',
-        description: 'La unidad se ha quitado del artículo.',
+        description: 'La unidad se ha quitado del producto.',
       });
       await loadUnits(Number(selectedItemId));
     } else {
-      // 409 = es la fila base del artículo: se muestra el msg del envelope.
+      // 409 = es la fila base del producto: se muestra el msg del envelope.
       toast({
         variant: 'warning',
         title: '❌ Error al eliminar unidad',
@@ -253,13 +253,13 @@ export function InventoryItemUnitsPanel() {
 
   return (
     <div className="space-y-4">
-      {/* Selector de artículo (arriba de la tabla de unidades) */}
+      {/* Selector de producto (arriba de la tabla de unidades) */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Buscar artículo por nombre o código..."
+              placeholder="Buscar producto por nombre o código..."
               value={itemSearch}
               onChange={(e) => setItemSearch(e.target.value)}
               className="pl-10"
@@ -273,14 +273,14 @@ export function InventoryItemUnitsPanel() {
             <SelectTrigger className="w-full sm:w-[320px]">
               <SelectValue
                 placeholder={
-                  itemsLoading ? 'Cargando artículos...' : 'Selecciona un artículo'
+                  itemsLoading ? 'Cargando productos...' : 'Selecciona un producto'
                 }
               />
             </SelectTrigger>
             <SelectContent>
               {items.length === 0 && !itemsLoading && (
                 <SelectItem value="__none" disabled>
-                  No hay artículos
+                  No hay productos
                 </SelectItem>
               )}
               {items.map((item) => (
@@ -308,7 +308,7 @@ export function InventoryItemUnitsPanel() {
           <CardContent className="px-6 py-12 text-center">
             <span className="text-4xl">🧭</span>
             <p className="mt-3 font-medium">
-              Selecciona un artículo para configurar sus unidades
+              Selecciona un producto para configurar sus unidades
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
               Podrás agregar unidades de compra y presentaciones con su factor
@@ -321,7 +321,7 @@ export function InventoryItemUnitsPanel() {
           <CardContent className="p-0">
             <div className="flex items-center gap-2 border-b px-6 py-4">
               <span className="text-sm font-medium">
-                {selectedItem?.name ?? `Artículo #${selectedItemId}`}
+                {selectedItem?.name ?? `Producto #${selectedItemId}`}
               </span>
               {selectedItem?.code && (
                 <Badge variant="outline" className="text-[11px]">
@@ -375,7 +375,7 @@ export function InventoryItemUnitsPanel() {
                       <td colSpan={7} className="px-6 py-12 text-center">
                         <span className="text-4xl">📏</span>
                         <p className="mt-3 font-medium">
-                          Este artículo aún no tiene unidades alternativas
+                          Este producto aún no tiene unidades alternativas
                         </p>
                         <p className="mt-1 text-sm text-muted-foreground">
                           Agrega unidades de compra o presentaciones con el
@@ -440,7 +440,7 @@ export function InventoryItemUnitsPanel() {
                                 size="icon"
                                 onClick={() => handleDeleteUnit(unit)}
                                 className="h-8 w-8 hover:text-destructive"
-                                title="Quitar unidad del artículo"
+                                title="Quitar unidad del producto"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -458,7 +458,7 @@ export function InventoryItemUnitsPanel() {
               <div className="border-t px-6 py-4">
                 <p className="text-sm text-muted-foreground">
                   {units.length} unidad{units.length === 1 ? '' : 'es'} en este
-                  artículo · La unidad base no se puede quitar
+                  producto · La unidad base no se puede quitar
                 </p>
               </div>
             )}

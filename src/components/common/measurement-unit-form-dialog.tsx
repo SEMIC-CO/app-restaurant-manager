@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
@@ -20,7 +20,11 @@ import {
   Switch,
 } from '@/components/ui';
 import type { ApiMeasurementUnit } from '@/types';
-import { MEASUREMENT_UNIT_TYPE_OPTIONS } from './measurement-unit-labels';
+import { inventoryMeasurementUnitService } from '@/services';
+import {
+  MEASUREMENT_UNIT_TYPE_LABELS,
+  MEASUREMENT_UNIT_TYPE_OPTIONS,
+} from './measurement-unit-labels';
 
 const measurementUnitSchema = z.object({
   name: z
@@ -37,6 +41,11 @@ const measurementUnitSchema = z.object({
     message: 'Selecciona un tipo de unidad',
   }),
   isActive: z.boolean(),
+  /** Factor de conversión a la unidad base (> 0). */
+  baseConversionFactor: z
+    .number({ message: 'Ingresa el factor de conversión' })
+    .positive('El factor debe ser mayor a 0'),
+  isBaseUnit: z.boolean(),
 });
 
 export type MeasurementUnitFormData = z.infer<typeof measurementUnitSchema>;
@@ -70,7 +79,14 @@ export function MeasurementUnitFormDialog({
     reset,
   } = useForm<MeasurementUnitFormData>({
     resolver: zodResolver(measurementUnitSchema),
-    defaultValues: { name: '', abbreviation: '', type: 'QUANTITY', isActive: true },
+    defaultValues: {
+      name: '',
+      abbreviation: '',
+      type: 'QUANTITY',
+      isActive: true,
+      baseConversionFactor: 1,
+      isBaseUnit: false,
+    },
   });
 
   React.useEffect(() => {
@@ -80,19 +96,70 @@ export function MeasurementUnitFormDialog({
         abbreviation: entity?.abbreviation ?? '',
         type: entity?.type ?? 'QUANTITY',
         isActive: entity?.isActive ?? true,
+        baseConversionFactor: entity?.baseConversionFactor ?? 1,
+        isBaseUnit: entity?.isBaseUnit ?? false,
       });
     } else {
-      reset({ name: '', abbreviation: '', type: 'QUANTITY', isActive: true });
+      reset({
+        name: '',
+        abbreviation: '',
+        type: 'QUANTITY',
+        isActive: true,
+        baseConversionFactor: 1,
+        isBaseUnit: false,
+      });
     }
   }, [open, entity, reset]);
 
+  /** Catálogo completo: con él se valida la unicidad de la unidad base. */
+  const [units, setUnits] = React.useState<ApiMeasurementUnit[]>([]);
+  React.useEffect(() => {
+    if (!open) return;
+    void inventoryMeasurementUnitService
+      .getAll()
+      .then(setUnits)
+      .catch(() => {
+        /* sin catálogo no se valida el conflicto; el índice lo rechaza igual */
+      });
+  }, [open]);
+
+  const watchedType = useWatch({ control, name: 'type' });
+  const watchedIsBase = useWatch({ control, name: 'isBaseUnit' });
+
+  /**
+   * Índice `uq_measurement_base_unit`: solo existe UNA unidad base ACTIVA
+   * por tipo. Si el tipo elegido ya tiene una (distinta de la que se
+   * edita), marcar "Unidad base" no puede guardarse.
+   */
+  const conflictingBase = units.find(
+    (unit) =>
+      unit.isActive &&
+      unit.isBaseUnit &&
+      unit.type === watchedType &&
+      unit.id !== entity?.id,
+  );
+  const baseConflict = watchedIsBase && conflictingBase !== undefined;
+
   const handleFormSubmit = async (data: MeasurementUnitFormData) => {
+    // Mismo criterio que el aviso en vivo: no envía con el conflicto.
+    const conflict = data.isBaseUnit
+      ? units.some(
+          (unit) =>
+            unit.isActive &&
+            unit.isBaseUnit &&
+            unit.type === data.type &&
+            unit.id !== entity?.id,
+        )
+      : false;
+    if (conflict) return;
     try {
       await onSubmit({
         name: data.name.trim(),
         abbreviation: data.abbreviation.trim(),
         type: data.type,
         isActive: data.isActive,
+        baseConversionFactor: data.baseConversionFactor,
+        isBaseUnit: data.isBaseUnit,
       });
       onOpenChange(false);
     } catch (error) {
@@ -169,6 +236,61 @@ export function MeasurementUnitFormDialog({
             )}
           </div>
 
+          {/* Conversión de la unidad */}
+          <div className="space-y-2">
+            <Label htmlFor="measurement-unit-factor">
+              Factor de conversión *
+            </Label>
+            <Input
+              id="measurement-unit-factor"
+              type="number"
+              step="any"
+              min="0.00000001"
+              placeholder="1"
+              {...register('baseConversionFactor', { valueAsNumber: true })}
+            />
+            <p className="text-xs text-muted-foreground">
+              Equivalencia a la unidad base (1 en la base).
+            </p>
+            {errors.baseConversionFactor && (
+              <p className="text-xs text-red-500">
+                {errors.baseConversionFactor.message}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
+            <div>
+              <Label
+                htmlFor="measurement-unit-base"
+                className="text-sm font-medium"
+              >
+                Unidad base
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                Marca esta unidad como base de su tipo
+              </p>
+            </div>
+            <Controller
+              control={control}
+              name="isBaseUnit"
+              render={({ field }) => (
+                <Switch
+                  id="measurement-unit-base"
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              )}
+            />
+          </div>
+          {baseConflict && conflictingBase && (
+            <p className="text-xs text-red-500">
+              {MEASUREMENT_UNIT_TYPE_LABELS[watchedType]} ya tiene una unidad
+              base activa: «{conflictingBase.name}». Desmarca «Unidad base» o
+              elige otro tipo.
+            </p>
+          )}
+
           <div className="flex items-center justify-between rounded-lg border px-3 py-2.5">
             <div>
               <Label
@@ -178,7 +300,7 @@ export function MeasurementUnitFormDialog({
                 Unidad activa
               </Label>
               <p className="text-xs text-muted-foreground">
-                Las inactivas no se ofrecen al configurar artículos
+                Las inactivas no se ofrecen al configurar productos
               </p>
             </div>
             <Controller

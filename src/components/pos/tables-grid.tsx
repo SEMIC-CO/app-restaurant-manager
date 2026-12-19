@@ -114,8 +114,10 @@ export function TablesGrid({ tables, onSelectTable, selectedId, loading, size = 
             disabled={!isSelectable}
             onClick={() => isSelectable && onSelectTable?.(table)}
             title={
-              table.floorStatus === 'occupied' && !isSelectable
-                ? `Mesa ocupada${table.orderNumber ? ` · ${table.orderNumber}` : ''}`
+              table.floorStatus === 'occupied'
+                ? isSelectable
+                  ? `Ver pedido${table.orderNumber ? ` ${table.orderNumber}` : ''}`
+                  : `Mesa ocupada${table.orderNumber ? ` · ${table.orderNumber}` : ''}`
                 : undefined
             }
             className={cn(

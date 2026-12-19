@@ -4,19 +4,21 @@ import type {
     ApiResponse,
     AuthProfile,
     ChangePasswordPayload,
+    ForgotPasswordPayload,
     LoginPayload,
     LoginResult,
     MessageResponse,
     RegisterPayload,
     RegisterResponse,
     ResendActivationPayload,
+    ResetPasswordPayload,
     UpdateProfilePayload,
 } from '@/types';
 
 /**
  * Servicio de autenticación — espejo de los endpoints `auth/*` del backend
- * (AuthController: register, login, refresh, logout, activate, resendActivation
- * + UserProfileController: profile, password).
+ * (AuthController: register, login, refresh, logout, activate, resendActivation,
+ * forgotPassword, resetPassword + UserProfileController: profile, password).
  */
 class AuthService {
 
@@ -58,6 +60,28 @@ class AuthService {
 
     async resendActivation(payload: ResendActivationPayload): Promise<ApiResponse<MessageResponse>> {
         return apiFetch<ApiResponse<MessageResponse>>('auth/resend-activation', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        });
+    }
+
+    /**
+     * Pide el enlace de recuperación. Respuesta genérica e idéntica
+     * exista o no el correo (evita enumerar direcciones).
+     */
+    async forgotPassword(payload: ForgotPasswordPayload): Promise<ApiResponse<MessageResponse>> {
+        return apiFetch<ApiResponse<MessageResponse>>('auth/forgot-password', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+        });
+    }
+
+    /**
+     * Canjea el enlace del correo y fija la contraseña nueva.
+     * `401` si el token no es válido, expiró o ya se usó.
+     */
+    async resetPassword(payload: ResetPasswordPayload): Promise<ApiResponse<MessageResponse>> {
+        return apiFetch<ApiResponse<MessageResponse>>('auth/reset-password', {
             method: 'POST',
             body: JSON.stringify(payload),
         });

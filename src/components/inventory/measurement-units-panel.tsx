@@ -137,13 +137,17 @@ export function MeasurementUnitsPanel() {
       name: data.name,
       abbreviation: data.abbreviation,
       type: data.type,
+      baseConversionFactor: data.baseConversionFactor,
+      isBaseUnit: data.isBaseUnit,
     };
 
     if (isEdit && editingUnit) {
       const fieldsChanged =
         payload.name !== editingUnit.name ||
         payload.abbreviation !== editingUnit.abbreviation ||
-        payload.type !== editingUnit.type;
+        payload.type !== editingUnit.type ||
+        payload.baseConversionFactor !== editingUnit.baseConversionFactor ||
+        payload.isBaseUnit !== editingUnit.isBaseUnit;
 
       // Reactivar = PUT con isActive; editar una unidad activa = PUT con los
       // campos (y isActive, sin cambio de estado).
@@ -265,7 +269,7 @@ export function MeasurementUnitsPanel() {
   const handleDeactivateUnit = async (unit: ApiMeasurementUnit) => {
     if (
       !window.confirm(
-        `¿Seguro que quieres desactivar la unidad "${unit.name}"? No se ofrecerá al configurar artículos.`,
+        `¿Seguro que quieres desactivar la unidad "${unit.name}"? No se ofrecerá al configurar productos.`,
       )
     )
       return;
@@ -372,6 +376,12 @@ export function MeasurementUnitsPanel() {
                   <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     Tipo
                   </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Factor
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Base
+                  </th>
                   {/* Alcance: SYSTEM = catálogo del sistema (solo lectura) */}
                   <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     Alcance
@@ -387,13 +397,13 @@ export function MeasurementUnitsPanel() {
               <tbody className="divide-y">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center text-sm text-muted-foreground">
+                    <td colSpan={8} className="px-6 py-12 text-center text-sm text-muted-foreground">
                       Cargando unidades...
                     </td>
                   </tr>
                 ) : units.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-12 text-center">
+                    <td colSpan={8} className="px-6 py-12 text-center">
                       <span className="text-4xl">📏</span>
                       <p className="mt-3 font-medium">
                         {hasFilters
@@ -420,6 +430,21 @@ export function MeasurementUnitsPanel() {
                         <Badge variant="outline" className="text-[11px] uppercase">
                           {MEASUREMENT_UNIT_TYPE_LABELS[unit.type] ?? unit.type}
                         </Badge>
+                      </td>
+                      <td className="px-6 py-4 text-sm tabular-nums">
+                        {unit.baseConversionFactor}
+                      </td>
+                      <td className="px-6 py-4">
+                        {unit.isBaseUnit ? (
+                          <Badge
+                            variant="outline"
+                            className="border-primary/40 bg-primary/10 text-[11px] uppercase text-primary"
+                          >
+                            Base
+                          </Badge>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <Badge

@@ -9,6 +9,7 @@ export const INVENTORY_MOVEMENT_LABELS: Record<InventoryMovementType, string> = 
   ADJUSTMENT_OUT: 'Ajuste negativo',
   RETURN_EXIT: 'Devolución',
   WASTE: 'Merma',
+  CONSUMPTION: 'Consumo',
 };
 
 /** Opciones para los selects de tipo de movimiento (orden de registro). */
@@ -23,12 +24,13 @@ export const INVENTORY_MOVEMENT_OPTIONS: {
   { value: 'ADJUSTMENT_OUT', label: INVENTORY_MOVEMENT_LABELS.ADJUSTMENT_OUT },
   { value: 'RETURN_EXIT', label: INVENTORY_MOVEMENT_LABELS.RETURN_EXIT },
   { value: 'WASTE', label: INVENTORY_MOVEMENT_LABELS.WASTE },
+  { value: 'CONSUMPTION', label: INVENTORY_MOVEMENT_LABELS.CONSUMPTION },
 ];
 
 /**
  * `INITIAL_STOCK`/`ENTRY`/`ADJUSTMENT_IN` suman stock; `EXIT`/`ADJUSTMENT_OUT`/
- * `RETURN_EXIT`/`WASTE` lo restan. Es el criterio con el que se calcula el
- * stock resultante de un movimiento.
+ * `RETURN_EXIT`/`WASTE`/`CONSUMPTION` lo restan. Es el criterio con el que se
+ * calcula el stock resultante de un movimiento.
  */
 export function addsStock(type: InventoryMovementType): boolean {
   return (
@@ -48,6 +50,7 @@ export const INVENTORY_MOVEMENT_BADGE_CLASS: Record<
   ADJUSTMENT_OUT: 'bg-amber-500/10 text-amber-700 dark:text-amber-400',
   RETURN_EXIT: 'bg-teal-500/10 text-teal-700 dark:text-teal-400',
   WASTE: 'bg-orange-500/10 text-orange-700 dark:text-orange-400',
+  CONSUMPTION: 'bg-purple-500/10 text-purple-700 dark:text-purple-400',
 };
 
 /** Unidades cortas de `inventory_items.unit_of_measure` (BD: varchar(20)). */

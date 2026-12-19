@@ -58,14 +58,14 @@ interface InventoryItemUnitFormDialogProps {
   entity?: ApiInventoryItemUnit;
   /**
    * Unidades del catálogo disponibles para agregar (en edición se ignora;
-   * en creación el panel excluye las que el artículo ya tiene).
+   * en creación el panel excluye las que el producto ya tiene).
    */
   unitOptions: ApiMeasurementUnit[];
   onSubmit: (data: InventoryItemUnitFormSubmit) => Promise<void>;
 }
 
 /**
- * Formulario de unidad por artículo (agregar/editar fila de
+ * Formulario de unidad por producto (agregar/editar fila de
  * `inventory_item_units`): unidad (solo al agregar), factor de conversión,
  * código de barras y los switches de compra/por defecto.
  * El diálogo se cierra solo si `onSubmit` resuelve; si lanza, permanece abierto
@@ -131,7 +131,7 @@ export function InventoryItemUnitFormDialog({
       });
       onOpenChange(false);
     } catch (error) {
-      console.error('Error guardando unidad del artículo:', error);
+      console.error('Error guardando unidad del producto:', error);
     }
   };
 
@@ -140,7 +140,7 @@ export function InventoryItemUnitFormDialog({
       <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-md overflow-y-auto overscroll-contain">
         <DialogHeader>
           <DialogTitle>
-            {entity ? 'Editar Unidad del Artículo' : 'Nueva Unidad del Artículo'}
+            {entity ? 'Editar Unidad del Producto' : 'Nueva Unidad del Producto'}
           </DialogTitle>
           <DialogDescription>
             {entity
@@ -178,7 +178,7 @@ export function InventoryItemUnitFormDialog({
               )}
               {unitOptions.length === 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Este artículo ya tiene configuradas todas las unidades
+                  Este producto ya tiene configuradas todas las unidades
                   disponibles del catálogo.
                 </p>
               )}
@@ -229,7 +229,7 @@ export function InventoryItemUnitFormDialog({
                 Unidad de compra
               </Label>
               <p className="text-xs text-muted-foreground">
-                En que sueles comprar este artículo al proveedor
+                En que sueles comprar este producto al proveedor
               </p>
             </div>
             <Controller

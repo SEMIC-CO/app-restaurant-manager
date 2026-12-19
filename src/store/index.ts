@@ -1,6 +1,7 @@
 export { useCartStore } from './cart-store';
 export { useOrdersStore } from './orders-store';
 export { useUiStore } from './ui-store';
+export { useCashRegisterUiStore } from './cash-register-ui-store';
 export {
   useNavigationStore,
   firstMenuPath,
@@ -8,6 +9,7 @@ export {
   type NavigationStatus,
 } from './navigation-store';
 export { useThemeStore, readStoredTheme, type Theme } from './theme-store';
+export { useNotificationsStore } from './notifications-store';
 export {
   useAuthStore,
   hasSessionScope,

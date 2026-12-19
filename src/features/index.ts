@@ -1,5 +1,5 @@
-export { LoginPage, RegisterPage, ForgotPasswordPage, ActivateAccountPage } from './auth';
-export { POSPage, CheckoutPage } from './checkout';
+export { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, ActivateAccountPage } from './auth';
+export { POSPage, CheckoutPage, CashRegisterPage } from './checkout';
 export { CustomerDisplayPage } from './customer-display';
 export { KitchenPage } from './kitchen';
 export { DeliveryPage } from './delivery';
@@ -10,6 +10,6 @@ export { InventoryPage } from './inventory';
 export { ProfilePage } from './profile';
 export { ProductFormPage } from './products';
 export { DashboardPage } from './dashboard';
-export { ProductsListPage, CategoriesListPage, UsersListPage, UserCreatePage, TablesListPage, EmployeesListPage, EmployeePayrollPage, NominaConfigPage, NominaPaymentsPage, ProfilesListPage, MyRestaurantPage } from './settings';
+export { ProductsListPage, CategoriesListPage, UsersListPage, UserCreatePage, TablesListPage, EmployeesListPage, EmployeePayrollPage, NominaConfigPage, NominaPaymentsPage, ProfilesListPage, MyRestaurantPage, CashRegistersListPage } from './settings';
 export { OrdersPage, OrderCreatePage, TablesPage } from './orders';
 export { AlertDemoPage } from './demo';

@@ -1,12 +1,30 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ConfigLayout } from '@/app/layout';
-import { ConfigSidebar } from '@/components/common';
+import {
+  ConfigSidebar,
+  RecipeFormDialog,
+  type RecipeFormSubmit,
+} from '@/components/common';
 import { Card, CardContent, Button, Input, Badge, Switch } from '@/components/ui';
 import { toast } from '@/hooks';
-import { categoryService, productService } from '@/services';
+import {
+  categoryService,
+  inventoryItemService,
+  inventoryMeasurementUnitService,
+  productService,
+  recipeService,
+} from '@/services';
 import { formatCurrency, resolveStorageUrl } from '@/utils';
-import type { ApiCategory, ApiProduct, ApiResponse } from '@/types';
+import type {
+  ApiCategory,
+  ApiInventoryItem,
+  ApiInventoryItemUnit,
+  ApiMeasurementUnit,
+  ApiProduct,
+  ApiRecipe,
+  ApiResponse,
+} from '@/types';
 import {
   Plus,
   Search,
@@ -14,6 +32,7 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  ChefHat,
 } from 'lucide-react';
 
 const PRODUCTS_PAGE_SIZE = 10;
@@ -34,6 +53,23 @@ export function ProductsListPage() {
   const [categories, setCategories] = React.useState<ApiCategory[]>([]);
   const [searchQuery, setSearchQuery] = React.useState('');
   const isFirstSearchRender = React.useRef(true);
+
+  // ── Receta por plato ──────────────────────────────────────────────────────
+  const [recipeOpen, setRecipeOpen] = React.useState(false);
+  const [recipeProduct, setRecipeProduct] = React.useState<ApiProduct | null>(
+    null,
+  );
+  const [recipe, setRecipe] = React.useState<ApiRecipe | null>(null);
+  const [recipeLoading, setRecipeLoading] = React.useState(false);
+  const [inventoryItems, setInventoryItems] = React.useState<ApiInventoryItem[]>(
+    [],
+  );
+  const [unitsByItem, setUnitsByItem] = React.useState<
+    Record<number, ApiInventoryItemUnit[]>
+  >({});
+  const [measurementUnits, setMeasurementUnits] = React.useState<
+    ApiMeasurementUnit[]
+  >([]);
 
   const categoryName = (categoryId: number) =>
     categories.find((category) => category.id === categoryId)?.name ?? '—';
@@ -92,6 +128,26 @@ export function ProductsListPage() {
     void load(1, '');
   }, [load]);
 
+  // Catálogo de inventario para el selector de ingredientes (una vez)
+  React.useEffect(() => {
+    void (async () => {
+      try {
+        const [itemsResp, units] = await Promise.all([
+          inventoryItemService.list({ isActive: true, limit: 100 }),
+          inventoryMeasurementUnitService.getAll({ isActive: true }),
+        ]);
+        if (itemsResp.code === 200) {
+          setInventoryItems(
+            itemsResp.data.items.filter((item) => item.trackInventory),
+          );
+        }
+        setMeasurementUnits(units);
+      } catch {
+        /* sin catálogo el diálogo mostrará selects vacíos */
+      }
+    })();
+  }, []);
+
   // Búsqueda con debounce — siempre desde la página 1
   React.useEffect(() => {
     if (isFirstSearchRender.current) {
@@ -115,6 +171,89 @@ export function ProductsListPage() {
   // Editar: abre el MISMO formulario de creación en modo edición
   const handleEditProduct = (product: ApiProduct) => {
     navigate(`/productos/${product.id}/editar`);
+  };
+
+  /** Abre el editor de receta y precarga la existente (si la hay). */
+  const handleOpenRecipe = async (product: ApiProduct) => {
+    setRecipeProduct(product);
+    setRecipe(null);
+    setRecipeLoading(true);
+    setRecipeOpen(true);
+    try {
+      const resp = await recipeService.getByProduct(product.id);
+      if (resp.code === 200 && resp.data) {
+        // Unidades ANTES de la receta: el form necesita el catálogo para
+        // convertir la cantidad a gramos/mililitros al precargar.
+        await ensureUnitsForRecipe(resp.data);
+        setRecipe(resp.data);
+      }
+    } catch {
+      toast({
+        variant: 'warning',
+        title: '⚠️ No se pudo cargar la receta',
+        description: 'Puedes crear una nueva de todos modos.',
+      });
+    } finally {
+      setRecipeLoading(false);
+    }
+  };
+
+  /** Guarda la receta y precarga las unidades de cada ingrediente. */
+  const handleSaveRecipe = async (data: RecipeFormSubmit) => {
+    if (!recipeProduct) return;
+    const resp = await recipeService.upsert(recipeProduct.id, data);
+    if (resp.code !== 200 && resp.code !== 201) {
+      throw new Error(apiErrorMessage(resp, 'No se pudo guardar la receta.'));
+    }
+    setRecipe(resp.data);
+    toast({
+      variant: 'success',
+      title: '✅ Receta guardada',
+      description: `«${recipeProduct.name}» descontará inventario al cobrar la orden.`,
+    });
+    await ensureUnitsForRecipe(resp.data);
+  };
+
+  /** Carga las unidades de los artículos que aún no están en caché. */
+  const ensureUnitsForRecipe = async (saved: ApiRecipe | null) => {
+    if (!saved) return;
+    const missing = [
+      ...new Set(
+        saved.ingredients
+          .map((row) => row.inventoryItemId)
+          .filter((id) => !(id in unitsByItem)),
+      ),
+    ];
+    if (missing.length === 0) return;
+    try {
+      const entries = await Promise.all(
+        missing.map(async (itemId) => {
+          const resp = await inventoryItemService.listUnits(itemId);
+          return [itemId, resp.code === 200 ? resp.data : []] as const;
+        }),
+      );
+      setUnitsByItem((prev) => {
+        const next = { ...prev };
+        for (const [id, rows] of entries) next[id] = rows;
+        return next;
+      });
+    } catch {
+      /* las unidades se cargan bajo demanda al elegir artículo */
+    }
+  };
+
+  /** Carga las unidades de un artículo al elegirlo en el diálogo. */
+  const ensureUnitsForItem = async (itemId: number) => {
+    if (itemId in unitsByItem) return;
+    try {
+      const resp = await inventoryItemService.listUnits(itemId);
+      setUnitsByItem((prev) => ({
+        ...prev,
+        [itemId]: resp.code === 200 ? resp.data : [],
+      }));
+    } catch {
+      /* sin unidades el select queda vacío */
+    }
   };
 
   // Disponibilidad: actualización optimista con reversión si falla
@@ -304,6 +443,15 @@ export function ProductsListPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
+                                title="Configurar receta"
+                                onClick={() => void handleOpenRecipe(product)}
+                                className="h-8 w-8"
+                              >
+                                <ChefHat className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
                                 onClick={() => handleEditProduct(product)}
                                 className="h-8 w-8"
                               >
@@ -366,6 +514,22 @@ export function ProductsListPage() {
             </CardContent>
           </Card>
 
+          <RecipeFormDialog
+            open={recipeOpen}
+            onOpenChange={setRecipeOpen}
+            product={
+              recipeProduct
+                ? { id: recipeProduct.id, name: recipeProduct.name }
+                : null
+            }
+            recipe={recipe}
+            inventoryItems={inventoryItems}
+            unitsByItem={unitsByItem}
+            measurementUnits={measurementUnits}
+            loading={recipeLoading}
+            onItemSelect={(itemId) => void ensureUnitsForItem(itemId)}
+            onSubmit={handleSaveRecipe}
+          />
         </div>
       }
     />

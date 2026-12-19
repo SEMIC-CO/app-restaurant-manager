@@ -4,8 +4,8 @@ import { ConfigSidebar } from '@/components/common';
 import { ExpenseFormDialog, ExpenseTable, type ExpenseFormData } from '@/components/expenses';
 import { Button, Input, Label } from '@/components/ui';
 import { toast } from '@/hooks';
-import { expenseService } from '@/services';
-import type { ApiResponse, Expense, Paginated } from '@/types';
+import { cashRegisterService, expenseService } from '@/services';
+import type { ApiCashRegister, ApiResponse, Expense, Paginated } from '@/types';
 import { Plus } from 'lucide-react';
 
 const EXPENSES_PAGE_SIZE = 10;
@@ -35,6 +35,19 @@ export function ExpensesPage() {
   const [editingExpense, setEditingExpense] = React.useState<Expense | null>(
     null,
   );
+  /** Cajas de la sede: opciones del selector cuando el pago es en efectivo. */
+  const [registers, setRegisters] = React.useState<ApiCashRegister[]>([]);
+
+  React.useEffect(() => {
+    void cashRegisterService
+      .listMine()
+      .then((resp) => {
+        if (resp.code === 200) setRegisters(resp.data);
+      })
+      .catch(() => {
+        // Sin cajas el selector queda vacío (solo "Sin caja").
+      });
+  }, []);
 
   const load = React.useCallback(
     async (targetPage: number, from: string, to: string) => {
@@ -101,6 +114,11 @@ export function ExpensesPage() {
         values.paymentMethod && values.paymentMethod !== 'none'
           ? (values.paymentMethod as 'Cash' | 'Card' | 'Transfer')
           : undefined,
+      // La caja solo aplica al pago en efectivo; en otro método se limpia.
+      cashRegisterId:
+        values.paymentMethod === 'Cash' && values.cashRegisterId !== 'none'
+          ? Number(values.cashRegisterId)
+          : null,
       notes: values.notes.trim() || undefined,
     };
 
@@ -225,6 +243,7 @@ export function ExpensesPage() {
               currentPage={page}
               totalPages={totalPages}
               loading={loading}
+              registers={registers}
               onPageChange={setPage}
               onEdit={openEdit}
               onDelete={(expense) => void handleDelete(expense)}
@@ -237,6 +256,7 @@ export function ExpensesPage() {
         open={isDialogOpen}
         onOpenChange={setIsDialogOpen}
         expense={editingExpense}
+        registers={registers}
         onSubmit={handleSubmit}
       />
     </>

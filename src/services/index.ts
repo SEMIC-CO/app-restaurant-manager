@@ -34,6 +34,8 @@ export type {
   CustomerDisplayItem,
 } from './customer-display';
 export { productService } from './product-service';
+export { recipeService } from './recipe-service';
 export { reportService } from './report-service';
 export { expenseService } from './expense-service';
+export { cashRegisterService } from './cash-register-service';
 export { restaurantService } from './restaurant-service';

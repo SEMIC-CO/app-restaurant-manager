@@ -92,7 +92,7 @@ export function InventoryCategoryFormDialog({
           <DialogDescription>
             {entity
               ? 'Actualiza el nombre o la descripción de la categoría'
-              : 'Agrupa tus artículos por tipo (p. ej. Materias primas, Limpieza)'}
+              : 'Agrupa tus productos por tipo (p. ej. Materias primas, Limpieza)'}
           </DialogDescription>
         </DialogHeader>
 

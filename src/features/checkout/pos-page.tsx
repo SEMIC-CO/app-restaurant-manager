@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Calculator, MonitorPlay } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Banknote, Calculator, LockOpen, MonitorPlay } from "lucide-react";
 import { POSLayout } from "@/app/layout";
 import { ConfigSidebar, AppHeader, SideDrawer } from "@/components/common";
 import { Button } from "@/components/ui";
 import {
   CartFab,
   CashierFilters,
+  CashierFooter,
+  CashRegisterTitle,
   ChargeDialog,
   OrderCard,
   OrderTicket,
@@ -14,6 +17,8 @@ import {
 } from "@/components/pos";
 import { toast, useFloorTables, useMediaQuery, useOrderEvents } from "@/hooks";
 import {
+  cashRegisterService,
+  invoiceService,
   orderService,
   productService,
   publishCustomerDisplay,
@@ -21,9 +26,15 @@ import {
   type CustomerDisplayPhase,
   type CustomerDisplaySnapshot,
 } from "@/services";
-import { useAuthStore, useCartStore } from "@/store";
-import { formatOrderNumber, mapApiOrder } from "@/utils";
-import type { FloorTable, Order } from "@/types";
+import { useAuthStore, useCartStore, useCashRegisterUiStore, useNavigationStore } from "@/store";
+import { formatOrderNumber, mapApiOrder, toISODate } from "@/utils";
+import type {
+  ApiCashRegister,
+  ApiInvoice,
+  CashRegisterCurrentState,
+  FloorTable,
+  Order,
+} from "@/types";
 
 /**
  * Estados que la Caja lista para cobrar: los activos (pendiente, en
@@ -79,8 +90,11 @@ function buildDisplaySnapshot(
 export function POSPage() {
   /** Arranca siempre en el filtro "Pedidos". */
   const [view, setView] = useState<CashierView>("pedidos");
+  const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+  /** Facturas de HOY: alimentan el footer (cobrado, métodos, propinas). */
+  const [todayInvoices, setTodayInvoices] = useState<ApiInvoice[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedTable, setSelectedTable] = useState<FloorTable | null>(null);
   /** Formulario de cobro (Cobrar → datos del cliente, efectivo y factura). */
@@ -91,6 +105,51 @@ export function POSPage() {
   /** Estado que se refleja en la vista cliente (segunda pantalla). */
   const [displayPhase, setDisplayPhase] = useState<CustomerDisplayPhase>("idle");
   const [paidSnapshot, setPaidSnapshot] = useState<CustomerDisplaySnapshot | null>(null);
+
+  /** Cajas de la sede + estado de la seleccionada (selector del header). */
+  const [cashMine, setCashMine] = useState<ApiCashRegister[]>([]);
+  const [cashState, setCashState] = useState<CashRegisterCurrentState | null>(
+    null,
+  );
+  /** Solo el ADMINISTRADOR ve el selector de caja en el header. */
+  const isAdmin = useNavigationStore((state) => state.isAdmin);
+  /** Selección compartida con el Cuadre de caja. */
+  const selectedRegisterId = useCashRegisterUiStore(
+    (state) => state.selectedRegisterId,
+  );
+  const setSelectedRegisterId = useCashRegisterUiStore(
+    (state) => state.setSelectedRegisterId,
+  );
+
+  /**
+   * Estado de la caja seleccionada: alimenta el selector del header y
+   * decide si el botón dice "Cuadre de caja" (abierta) o "Abrir caja"
+   * (cerrada). Se recarga al cambiar la selección.
+   */
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const [mineResp, stateResp] = await Promise.all([
+          cashRegisterService.listMine(),
+          cashRegisterService.getCurrent(selectedRegisterId ?? undefined),
+        ]);
+        if (!active) return;
+        if (mineResp.code === 200) setCashMine(mineResp.data);
+        if (stateResp.code === 200) {
+          setCashState(stateResp.data);
+        } else if (stateResp.code === 404 && selectedRegisterId !== null) {
+          // Selección obsoleta (caja eliminada): se limpia y reconsulta.
+          setSelectedRegisterId(null);
+        }
+      } catch {
+        // Sin red se conserva el último estado (el cobro también valida).
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [selectedRegisterId, setSelectedRegisterId]);
 
   // Si la ventana crece a escritorio vuelve el panel fijo: se cierra el
   // drawer para no dejarlo abierto por detrás del panel.
@@ -112,16 +171,22 @@ export function POSPage() {
   // Cambios del ticket que deben reflejarse en la vista cliente.
   const paymentMethod = useCartStore((state) => state.paymentMethod);
   const tipRate = useCartStore((state) => state.tipRate);
+  /** Propina en modo "Otro" (importe fijo): también refresca la vista cliente. */
+  const customTip = useCartStore((state) => state.customTip);
+  const useCustomTip = useCartStore((state) => state.useCustomTip);
 
   const load = useCallback(async () => {
     try {
-      const [ordersResps, products] = await Promise.all([
+      // Rango del día local en AAAA-MM-DD (formato que espera /invoices).
+      const today = toISODate();
+      const [ordersResps, products, invoicesResp] = await Promise.all([
         Promise.all(
           CHARGEABLE_ORDER_STATUSES.map((status) =>
             orderService.list({ limit: 100, status }),
           ),
         ),
         productService.listAll(),
+        invoiceService.list({ limit: 100, dateFrom: today, dateTo: today }),
       ]);
 
       const failed = ordersResps.find((resp) => resp.code !== 200);
@@ -143,6 +208,11 @@ export function POSPage() {
           .map((order) => mapApiOrder(order, nameByProduct))
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
       );
+
+      // El footer no depende de las facturas: si fallan, se queda vacío.
+      if (invoicesResp.code === 200) {
+        setTodayInvoices(invoicesResp.data.items);
+      }
     } catch {
       toast({
         variant: "warning",
@@ -184,6 +254,21 @@ export function POSPage() {
   const selectedOrder = useMemo(
     () => orders.find((order) => order.id === selectedId) ?? null,
     [orders, selectedId],
+  );
+
+  /**
+   * Facturas de HOY cobradas en la caja seleccionada: el footer (cobrado,
+   * métodos y total en caja) refleja solo esa caja y cambia al cambiar de
+   * caja en el título. Las facturas antiguas sin caja registrada (`0`)
+   * solo calzan mientras la sede aún no resuelve cuál está en uso.
+   */
+  const effectiveRegisterId = cashState?.register.id ?? 0;
+  const registerInvoices = useMemo(
+    () =>
+      todayInvoices.filter(
+        (invoice) => (invoice.cashRegisterId ?? 0) === effectiveRegisterId,
+      ),
+    [todayInvoices, effectiveRegisterId],
   );
 
   /** Carga (o reemplaza) el ticket de la caja con los datos del pedido. */
@@ -261,6 +346,9 @@ export function POSPage() {
     setSelectedId(null);
     setSelectedTable(null);
     setTicketOpen(false);
+    // Recarga pedidos + facturas de hoy para que el footer refresque el
+    // cobrado al instante (el socket solo avisa de cambios en pedidos).
+    void load();
     void refresh();
   };
 
@@ -279,7 +367,15 @@ export function POSPage() {
 
   useEffect(() => {
     publishDisplay();
-  }, [publishDisplay, cartItems, paymentMethod, tipRate, loadedOrder]);
+  }, [
+    publishDisplay,
+    cartItems,
+    paymentMethod,
+    tipRate,
+    customTip,
+    useCustomTip,
+    loadedOrder,
+  ]);
 
   useEffect(
     () =>
@@ -289,7 +385,37 @@ export function POSPage() {
     [headquarterId, publishDisplay],
   );
 
-  const handleCharge = () => setChargeOpen(true);
+  /**
+   * La caja seleccionada está CERRADA → el botón Cobrar del ticket queda
+   * inhabilitado (no se factura sin sesión abierta en la caja en uso).
+   * `null` = aún sin estado: se deja habilitado y `handleCharge` revalida.
+   */
+  const registerClosed = cashState !== null && !cashState.activeSession;
+
+  /**
+   * Abrir el cobro: ANTES se comprueba que la caja SELECCIONADA tenga
+   * sesión abierta (la API también lo rechaza con 409, aquí se avisa sin
+   * abrir el diálogo).
+   */
+  const handleCharge = async () => {
+    try {
+      const resp = await cashRegisterService.getCurrent(
+        selectedRegisterId ?? undefined,
+      );
+      if (resp.code === 200 && !resp.data.activeSession) {
+        toast({
+          variant: "warning",
+          title: "🔒 Caja cerrada",
+          description:
+            "Esta caja está cerrada: ábrela en Caja → Cuadre de caja antes de cobrar.",
+        });
+        return;
+      }
+    } catch {
+      // Sin red el backend sigue validando: se intenta abrir el diálogo.
+    }
+    setChargeOpen(true);
+  };
   const filters = useMemo(
     () => [
       { id: "pedidos" as const, label: "Pedidos", count: orders.length },
@@ -359,6 +485,7 @@ export function POSPage() {
       table={selectedTable}
       onClearTicket={loadedOrder ? handleClearTicket : undefined}
       onCharge={handleCharge}
+      chargeDisabled={registerClosed}
     />
   );
 
@@ -376,11 +503,27 @@ export function POSPage() {
           <AppHeader />
         </div>
         <POSLayout
+          wide
+          footer={
+            <CashierFooter
+              pendingOrders={orders}
+              invoices={registerInvoices}
+            />
+          }
           main={
             <div className="space-y-6 pb-24 lg:pb-0">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <h1 className="text-2xl font-semibold tracking-tight">Caja</h1>
+                <div className="min-w-0">
+                  {/* Título = nombre de la caja activa; con varias cajas,
+                      el propio título abre el selector (sin Select en la
+                      barra de acciones). */}
+                  <CashRegisterTitle
+                    name={cashState?.register.name ?? "Caja"}
+                    registers={cashMine}
+                    selectedId={cashState?.register.id ?? null}
+                    onSelect={setSelectedRegisterId}
+                    selectable={isAdmin}
+                  />
                   <p className="mt-1 text-sm text-muted-foreground">
                     {view === "mesas"
                       ? "Haz click en una mesa ocupada para cargar su pedido en el ticket"
@@ -393,6 +536,27 @@ export function POSPage() {
                     activeView={view}
                     onViewChange={setView}
                   />
+                  {/* Caja cerrada → el botón invita a abrirla. Navegación
+                      SPA (no `<a href>`) para conservar la selección de
+                      caja del store al entrar al cuadre. */}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    onClick={() => navigate("/caja/cuadre")}
+                  >
+                    {cashState && !cashState.activeSession ? (
+                      <>
+                        <LockOpen className="h-4 w-4" />
+                        Abrir caja
+                      </>
+                    ) : (
+                      <>
+                        <Banknote className="h-4 w-4" />
+                        Cuadre de caja
+                      </>
+                    )}
+                  </Button>
                   <Button asChild variant="outline" size="sm" className="gap-2">
                     <a
                       href="/caja/vista-cliente"
@@ -441,6 +605,7 @@ export function POSPage() {
           }
           orderId={selectedOrder ? Number(selectedOrder.id) : undefined}
           orderStatus={selectedOrder?.status}
+          cashRegisterId={cashState?.register.id}
           onSaved={handleFacturado}
         />
       </div>

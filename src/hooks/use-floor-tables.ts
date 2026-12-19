@@ -88,6 +88,7 @@ export function useFloorTables({
             sectionName: sectionMap.get(table.sectionId)?.name ?? '—',
             status: table.status,
             floorStatus: order ? ('occupied' as const) : ('available' as const),
+            orderId: order ? String(order.id) : undefined,
             orderNumber: order?.orderNumber,
             customerName: order?.customerName ?? undefined,
           };

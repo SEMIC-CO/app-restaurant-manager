@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Bell, Search, User, LogOut, Menu, Sun, Moon } from 'lucide-react';
+import { Search, User, LogOut, Menu, Sun, Moon } from 'lucide-react';
 import { Input, Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useThemeStore, useUiStore, useAuthStore, clearSessionScope } from '@/store';
 import { authService } from '@/services';
 import { useCurrentHeadquarter } from '@/hooks';
+import { NotificationBell } from './notification-bell';
 
 const navLinks: Array<{ to: string; label: string }> = [];
 
@@ -129,9 +130,7 @@ export function AppHeader() {
                 </Button>
 
                 {/* Notifications bell */}
-                <Button variant="ghost" size="icon" className="rounded-full flex-shrink-0">
-                    <Bell className="h-5 w-5" />
-                </Button>
+                <NotificationBell />
 
                 {/* User avatar with dropdown */}
                 <div className="relative" ref={menuRef}>

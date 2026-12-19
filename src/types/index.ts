@@ -248,6 +248,16 @@ export interface ResendActivationPayload {
   email: string;
 }
 
+// Recuperación de contraseña (API /auth)
+export interface ForgotPasswordPayload {
+  email: string;
+}
+
+export interface ResetPasswordPayload {
+  token: string;
+  newPassword: string;
+}
+
 export interface MessageResponse {
   message: string;
 }
@@ -377,6 +387,8 @@ export interface FloorTable {
   sectionName: string;
   status: TableActiveStatus;
   floorStatus: FloorTableStatus;
+  /** Id del pedido activo (solo si está ocupada): permite abrir su detalle. */
+  orderId?: string;
   orderNumber?: string;
   customerName?: string;
 }
@@ -519,7 +531,8 @@ export type InventoryMovementType =
   | 'ADJUSTMENT_IN'
   | 'ADJUSTMENT_OUT'
   | 'RETURN_EXIT'
-  | 'WASTE';
+  | 'WASTE'
+  | 'CONSUMPTION';
 
 /**
  * Alcance de una categoría de inventario (`inventory_categories.type`):
@@ -584,6 +597,10 @@ export interface ApiMeasurementUnit {
   mode: MeasurementUnitMode;
   /** Sede que la creó (`mode = 'COMPANY'`); `null` en las del sistema. */
   headquarterId: number | null;
+  /** Factor de conversión a la unidad base (1 en la unidad base). */
+  baseConversionFactor: number;
+  /** ¿Es la unidad base (de su tipo)? */
+  isBaseUnit: boolean;
 }
 
 export interface ListMeasurementUnitsParams {
@@ -598,6 +615,9 @@ export interface CreateMeasurementUnitPayload {
   abbreviation: string;
   type: MeasurementUnitType;
   isActive?: boolean;
+  /** Factor de conversión a la unidad base (> 0). */
+  baseConversionFactor: number;
+  isBaseUnit: boolean;
 }
 
 export interface UpdateMeasurementUnitPayload {
@@ -605,6 +625,8 @@ export interface UpdateMeasurementUnitPayload {
   abbreviation?: string;
   type?: MeasurementUnitType;
   isActive?: boolean;
+  baseConversionFactor?: number;
+  isBaseUnit?: boolean;
 }
 
 /**
@@ -756,7 +778,14 @@ export interface ApiInventoryMovement {
   voidedByName?: string | null;
   itemName: string;
   createdByName: string | null;
+  /** Método de pago: solo en ENTRADAS y DEVOLUCIONES (null en el resto). */
+  paymentMethod?: InventoryMovementPaymentMethod | null;
+  /** Caja que pagó en efectivo (solo con `paymentMethod: 'Cash'`). */
+  cashRegisterId?: number | null;
 }
+
+/** Métodos de pago de una entrada/devolución de inventario. */
+export type InventoryMovementPaymentMethod = 'Cash' | 'Card' | 'Transfer';
 
 export interface CreateInventoryMovementPayload {
   inventoryItemId: number;
@@ -781,6 +810,10 @@ export interface CreateInventoryMovementPayload {
   unitPrice?: number;
   reference?: string;
   reason?: string;
+  /** Solo en `ENTRY`/`RETURN_EXIT`: método de pago del movimiento. */
+  paymentMethod?: InventoryMovementPaymentMethod | null;
+  /** Caja que paga en efectivo; debe pertenecer a la sede. */
+  cashRegisterId?: number | null;
 }
 
 export interface ListInventoryMovementsParams {
@@ -911,6 +944,11 @@ export interface ApiInvoice {
   userId: number | null;
   /** Renglones facturados; vacío en facturas antiguas. */
   items?: ApiInvoiceItem[];
+  /**
+   * Caja en la que se cobró el pedido (`orders.cash_register_id`).
+   * `null`/ausente en facturas antiguas; el listado lo trae por pedido.
+   */
+  cashRegisterId?: number | null;
 }
 
 /** Plato del pedido que cubre un pago parcial por platos. */
@@ -941,6 +979,11 @@ export interface CreateInvoicePayload {
   amount?: number;
   /** Descripción del pago por importe (p. ej. "Partes iguales (1/3)"). */
   label?: string;
+  /**
+   * Caja seleccionada en la vista de Caja al cobrar: el backend la guarda
+   * en `orders.cash_register_id` (fallback: la caja con sesión abierta).
+   */
+  cashRegisterId?: number;
 }
 
 /** Query de `GET /invoices` (fechas en formato `AAAA-MM-DD`). */
@@ -953,6 +996,139 @@ export interface ListInvoicesParams {
   orderId?: number;
   dateFrom?: string;
   dateTo?: string;
+}
+
+// ─── Cajas / Cuadre de caja (GET /cash-registers/current) ────────────────────
+
+/** Estado de una sesión de caja (`cash_register_sessions.status`). */
+export type CashSessionStatus = 'OPEN' | 'CLOSED';
+
+/**
+ * Tipo de movimiento (`cash_register_movements.movement_type`): `SALE` y
+ * `REFUND` los inserta la facturación; el resto son manuales del cuadre.
+ */
+export type CashMovementType =
+  | 'SALE'
+  | 'INCOME'
+  | 'EXPENSE'
+  | 'REFUND'
+  | 'CASH_WITHDRAWAL'
+  | 'CASH_DEPOSIT';
+
+/** Movimientos que el cajero registra a mano (la venta es automática). */
+export type ManualCashMovementType = Exclude<CashMovementType, 'SALE'>;
+
+/** Caja física de la sede (`cash_registers`). */
+export interface ApiCashRegister {
+  id: number;
+  headquarterId: number;
+  name: string;
+  code: string;
+  description: string | null;
+  isActive: boolean;
+  /** Usuario asignado (perfil CAJA); `null` = sin asignar. */
+  assignedUserId: number | null;
+}
+
+/** Sesión de apertura/cierre (cuadre) de una caja. */
+export interface ApiCashSession {
+  id: number;
+  cashRegisterId: number;
+  openedBy: number;
+  closedBy: number | null;
+  openingAmount: number;
+  /** Efectivo CONTADO al cerrar (solo sesiones cerradas). */
+  closingAmount: number | null;
+  /** Efectivo esperado: inicial + entradas − salidas (al cerrar). */
+  expectedAmount: number | null;
+  /** contado − esperado: positivo = sobrante, negativo = faltante. */
+  differenceAmount: number | null;
+  status: CashSessionStatus;
+  openedAt: string;
+  closedAt: string | null;
+  openingNotes: string | null;
+  closingNotes: string | null;
+}
+
+/** Movimiento de una sesión de caja. */
+export interface ApiCashMovement {
+  id: number;
+  cashRegisterSessionId: number;
+  movementType: CashMovementType;
+  amount: number;
+  description: string | null;
+  referenceId: string;
+  createdBy: number;
+  createdAt: string;
+}
+
+/** Σ por tipo de la sesión abierta (resumen del cuadre en vivo). */
+export interface CashSessionSummary {
+  sales: number;
+  income: number;
+  expenses: number;
+  refunds: number;
+  withdrawals: number;
+  deposits: number;
+  /** Efectivo esperado en caja. */
+  expected: number;
+}
+
+/** Respuesta de `GET /cash-registers/current`. */
+export interface CashRegisterCurrentState {
+  register: ApiCashRegister;
+  activeSession: ApiCashSession | null;
+  summary: CashSessionSummary | null;
+  /**
+   * `true` si la sede tiene ALGUNA caja con sesión abierta (no
+   * necesariamente la seleccionada): el cobro se permite mientras
+   * haya una caja operando.
+   */
+  anySessionOpen: boolean;
+}
+
+export interface OpenCashSessionPayload {
+  openingAmount: number;
+  openingNotes?: string;
+}
+
+export interface CloseCashSessionPayload {
+  closingAmount: number;
+  closingNotes?: string;
+}
+
+export interface CreateCashMovementPayload {
+  movementType: ManualCashMovementType;
+  amount: number;
+  description?: string;
+  referenceId?: string;
+}
+
+/** Alta de caja desde Configuración (`POST /cash-registers`). */
+export interface CreateCashRegisterPayload {
+  headquarterId: number;
+  name: string;
+  code: string;
+  description?: string | null;
+  /** `null` = sin asignar. */
+  assignedUserId?: number | null;
+}
+
+/** Edición/activación de caja (`PUT /cash-registers/:id`), campos parciales. */
+export interface UpdateCashRegisterPayload {
+  name?: string;
+  code?: string;
+  description?: string | null;
+  /** `null` limpia el usuario asignado. */
+  assignedUserId?: number | null;
+  isActive?: boolean;
+}
+
+export interface ListCashRegistersParams {
+  page?: number;
+  limit?: number;
+  headquarterId?: number;
+  search?: string;
 }
 
 // ─── Reportes (GET /reports/sales) ───────────────────────────────────────────
@@ -1462,6 +1638,25 @@ export interface ApiNavigation {
   menus: ApiNavigationMenu[];
 }
 
+// Notificaciones en tiempo real (campana del header)
+export type NotificationKind = 'order_created' | 'order_ready';
+
+/**
+ * Aviso mostrado en la campana del header. Vive en memoria (se pierde al
+ * recargar la página); nace de los eventos del socket de pedidos. La lista
+ * solo guarda lo **pendiente**: marcarlo como leído lo borra.
+ */
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  description: string;
+  orderId: number;
+  orderNumber: string;
+  /** `Date.now()` → pintar con `formatRelativeTime`. */
+  createdAt: number;
+}
+
 // Pago de nómina en lote (API /payments-employees/batch)
 export interface BatchPaymentItem {
   employeeId: number;
@@ -1538,6 +1733,8 @@ export interface Expense {
   headquarterId: number;
   /** Usuario que registró el gasto. */
   userId: number | null;
+  /** Caja que pagó en efectivo (`expenses.cash_register_id`); null si no aplica. */
+  cashRegisterId?: number | null;
 }
 
 export interface CreateExpensePayload {
@@ -1547,6 +1744,8 @@ export interface CreateExpensePayload {
   /** `YYYY-MM-DD`. */
   expenseDate: string;
   paymentMethod?: ExpensePaymentMethod | null;
+  /** Caja que saca la plata (solo con `paymentMethod: 'Cash'`). */
+  cashRegisterId?: number | null;
   notes?: string | null;
 }
 
@@ -1561,4 +1760,53 @@ export interface ListExpensesParams {
   dateTo?: string;
   category?: string;
   search?: string;
+}
+
+// ── Recetas por plato (API /products/:id/recipe) ────────────────────────────
+
+/** Ingrediente de receta: cantidad en la unidad del artículo de inventario. */
+export interface ApiRecipeIngredient {
+  id: number;
+  inventoryItemId: number;
+  /** Fila de `inventory_item_units` (define la unidad de `quantity`). */
+  inventoryItemUnitId: number;
+  /** Cantidad en esa unidad (p. ej. 0.5 kg o 200 g). */
+  quantity: number;
+  notes: string | null;
+  /** Solo en respuestas enriquecidas (listado de unidades ya cargadas). */
+  inventoryItemName?: string;
+  unitAbbreviation?: string;
+}
+
+/** Receta de un producto del menú. */
+export interface ApiRecipe {
+  id: number;
+  productId: number;
+  name: string;
+  description: string | null;
+  /** Rendimiento (p. ej. 4 porciones). */
+  yieldQuantity: number;
+  preparationTime: number | null;
+  instructions: string | null;
+  isActive: boolean;
+  ingredients: ApiRecipeIngredient[];
+}
+
+export interface RecipeIngredientPayload {
+  inventoryItemId: number;
+  inventoryItemUnitId: number;
+  quantity: number;
+  notes?: string | null;
+}
+
+export interface UpsertRecipePayload {
+  name: string;
+  /** `undefined` = conservar la descripción ya guardada en BD. */
+  description?: string | null;
+  /** Por defecto 1 si se omite. */
+  yieldQuantity?: number;
+  preparationTime?: number | null;
+  instructions?: string | null;
+  isActive?: boolean;
+  ingredients: RecipeIngredientPayload[];
 }

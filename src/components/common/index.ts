@@ -1,4 +1,5 @@
 export { AppHeader, GlobalHeader } from './app-header';
+export { NotificationBell } from './notification-bell';
 export { CategoryTabs } from './category-tabs';
 export { SearchInput } from './search-input';
 export { Navbar } from './navbar';
@@ -49,6 +50,7 @@ export {
   type InventoryMovementCorrection,
 } from './inventory-movement-form-dialog';
 export { InventoryMovementVoidDialog } from './inventory-movement-void-dialog';
+export { RecipeFormDialog, type RecipeFormSubmit } from './recipe-form-dialog';
 export {
   INVENTORY_MOVEMENT_LABELS,
   INVENTORY_MOVEMENT_OPTIONS,

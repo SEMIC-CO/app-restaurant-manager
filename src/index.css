@@ -147,3 +147,71 @@ input[type="date"]:hover::-webkit-calendar-picker-indicator,
 input[type="date"]:focus-visible::-webkit-calendar-picker-indicator {
   opacity: 1;
 }
+
+/* ── Scrollbars ───────────────────────────────────────────────────────────
+   La barra nativa (sobre todo Chrome/Windows) es un bloque gris ancho que
+   destaca sobre la UI. Se estiliza globalmente para todas las zonas con
+   scroll (listados, paneles laterales, ScrollArea, tablas): delgada,
+   redondeada y translúcida con el tono `--muted-foreground`, que cambia
+   con el tema claro/oscuro; el track queda transparente. El `border`
+   transparente + `background-clip` "recortan" el thumb para que se vea
+   fino y con aire. Firefox cubre con las propiedades estándar. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent)
+    transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ── Impresión del cuadre (tira de rollo 80 mm) ─────────────────────────────
+   La vista de listado del cuadre se imprime como ticket térmico: ancho
+   fijo de rollo, sin fondos y sin controles de UI. El resto de la app ya
+   se oculta con `print:hidden` en el layout. */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .cuadre-receipt {
+    max-width: none !important;
+    width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .cuadre-receipt * {
+    color: #000 !important;
+  }
+}
+

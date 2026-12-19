@@ -1,5 +1,5 @@
 import { Banknote, CreditCard, QrCode, Users, X, BedDouble as BedDoubleIcon } from 'lucide-react';
-import { Button, ScrollArea, Badge } from '@/components/ui';
+import { Button, ScrollArea, Badge, Label, MoneyInput } from '@/components/ui';
 import { OrderItemRow } from './order-item-row';
 import { formatCurrency } from '@/utils';
 import { useCartStore } from '@/store';
@@ -11,6 +11,11 @@ interface OrderTicketProps {
   /** Mesa completa con su info. Muestra un bloque contextual superior si existe. */
   table?: FloorTable | null;
   onCharge?: () => void;
+  /**
+   * La caja seleccionada está cerrada: el botón Cobrar queda inhabilitado
+   * (no se puede facturar sin sesión abierta en la caja en uso).
+   */
+  chargeDisabled?: boolean;
   /** Si el usuario puede "des-asignar" la mesa del ticket actual (opcional). */
   onClearTable?: () => void;
   /**
@@ -31,11 +36,13 @@ const TABLE_STATUS_LABEL: Record<FloorTableStatus, { label: string; className: s
   occupied: { label: 'Ocupada', className: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20' },
 };
 
-/** Propina voluntaria: sin propina por defecto + los porcentajes ofrecidos. */
-const TIP_OPTIONS: { rate: number; label: string }[] = [
+/** Propina voluntaria: sin propina por defecto, porcentajes y "Otro". */
+const TIP_OPTIONS: { rate: number; label: string; custom?: boolean }[] = [
   { rate: 0, label: 'Sin propina' },
   { rate: 0.05, label: '5%' },
   { rate: 0.1, label: '10%' },
+  // rate negativo = marcador del modo personalizado (no es un porcentaje).
+  { rate: -1, label: 'Otro', custom: true },
 ];
 
 /**
@@ -48,6 +55,7 @@ export function OrderTicket({
   orderNumber = '#ORD-0000',
   table,
   onCharge,
+  chargeDisabled = false,
   onClearTable,
   onClearTicket,
 }: OrderTicketProps) {
@@ -56,8 +64,12 @@ export function OrderTicket({
     paymentMethod,
     loadedOrder,
     tipRate,
+    useCustomTip,
+    customTip,
     setPaymentMethod,
     setTipRate,
+    setUseCustomTip,
+    setCustomTip,
     getSubtotal,
     getTax,
     getDiscount,
@@ -177,7 +189,9 @@ export function OrderTicket({
           </div>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Propina">
             {TIP_OPTIONS.map((option) => {
-              const isActive = tipRate === option.rate;
+              const isActive = option.custom
+                ? useCustomTip
+                : !useCustomTip && tipRate === option.rate;
               return (
                 <label
                   key={option.rate}
@@ -193,13 +207,35 @@ export function OrderTicket({
                     name="ticket-tip"
                     className="h-3.5 w-3.5 accent-primary"
                     checked={isActive}
-                    onChange={() => setTipRate(option.rate)}
+                    onChange={() =>
+                      option.custom
+                        ? setUseCustomTip(true)
+                        : setTipRate(option.rate)
+                    }
                   />
                   {option.label}
                 </label>
               );
             })}
           </div>
+          {/* Modo "Otro": importe de propina a teclear */}
+          {useCustomTip && (
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="ticket-custom-tip"
+                className="text-xs text-muted-foreground"
+              >
+                Valor de la propina
+              </Label>
+              <MoneyInput
+                id="ticket-custom-tip"
+                aria-label="Valor de la propina"
+                placeholder="0.00"
+                value={customTip}
+                onValueChange={setCustomTip}
+              />
+            </div>
+          )}
         </div>
 
         {/* Totals */}
@@ -224,7 +260,9 @@ export function OrderTicket({
           {tip > 0 && (
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">
-                Propina ({Math.round(tipRate * 100)}%)
+                {useCustomTip
+                  ? 'Propina'
+                  : `Propina (${Math.round(tipRate * 100)}%)`}
               </span>
               <span>{formatCurrency(tip)}</span>
             </div>
@@ -259,7 +297,12 @@ export function OrderTicket({
           <Button
             className="flex-1 gap-2"
             onClick={onCharge}
-            disabled={isEmpty}
+            disabled={isEmpty || chargeDisabled}
+            title={
+              chargeDisabled
+                ? 'La caja seleccionada está cerrada: ábrela en Cuadre de caja'
+                : undefined
+            }
           >
             Cobrar
             <span>→</span>

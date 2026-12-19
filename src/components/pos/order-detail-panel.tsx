@@ -1,4 +1,4 @@
-import { Ban, BedDouble, Clock, Pencil, Users, X } from 'lucide-react';
+import { Ban, BedDouble, Clock, Pencil, StickyNote, Users, X } from 'lucide-react';
 import { Badge, Button, ScrollArea } from '@/components/ui';
 import {
   ORDER_STATUS_BADGE_CLASSES,
@@ -21,6 +21,21 @@ interface OrderDetailPanelProps {
 }
 
 /**
+ * Notas visibles del pedido: en pedidos legados la columna `notes` guardaba
+ * el marcador "Tipo de orden: Mesa" (hoy vive en `orderType`), así que esas
+ * líneas se omiten para no mostrar ruido al usuario.
+ */
+function visibleNotes(notes?: string): string | null {
+  if (!notes) return null;
+  const cleaned = notes
+    .split('\n')
+    .filter((line) => !/^\s*Tipo de orden:\s*(Mesa|Para Llevar|Domicilio)\s*$/i.test(line))
+    .join('\n')
+    .trim();
+  return cleaned || null;
+}
+
+/**
  * Detalle de un pedido en la sección derecha de Pedidos:
  * cabecera con badges, acciones editar/cancelar, datos generales, items y
  * totales.
@@ -33,6 +48,7 @@ export function OrderDetailPanel({
   cancelling = false,
 }: OrderDetailPanelProps) {
   const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const notes = visibleNotes(order.notes);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -124,6 +140,19 @@ export function OrderDetailPanel({
               </div>
             </div>
           </div>
+
+          {/* Notas del pedido (si las tiene) */}
+          {notes && (
+            <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2">
+              <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">Notas</p>
+                <p className="whitespace-pre-wrap break-words text-sm font-medium">
+                  {notes}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Items */}
           <div className="space-y-2">

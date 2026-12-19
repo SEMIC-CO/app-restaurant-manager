@@ -5,6 +5,8 @@ import * as z from 'zod';
 import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Button, Input, Label } from '@/components/ui';
 import { AuthLayout } from '@/app/layout';
+import { authService } from '@/services';
+import { toast } from '@/hooks';
 import { ArrowLeft } from 'lucide-react';
 
 const forgotPasswordSchema = z.object({
@@ -15,7 +17,8 @@ type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 
 export function ForgotPasswordPage() {
   const [emailSent, setEmailSent] = React.useState(false);
-  
+  const [isResending, setIsResending] = React.useState(false);
+
   const {
     register,
     handleSubmit,
@@ -29,13 +32,58 @@ export function ForgotPasswordPage() {
   });
 
   const onSubmit = async (data: ForgotPasswordFormData) => {
-    // TODO: Implement password recovery logic
-    console.log('Password recovery for:', data.email);
-    
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    setEmailSent(true);
+    try {
+      // El backend responde siempre el mismo mensaje: no revela si el
+      // correo está registrado ni si la cuenta está activa.
+      const resp = await authService.forgotPassword({ email: data.email });
+      if (resp.code === 200) {
+        setEmailSent(true);
+      } else {
+        toast({
+          variant: 'warning',
+          title: '❌ Error al enviar',
+          description: resp.msg || 'Ocurrió un error al enviar el enlace.',
+        });
+      }
+    } catch {
+      toast({
+        variant: 'warning',
+        title: '❌ Error al enviar',
+        description: 'No se pudo conectar con el servidor.',
+      });
+    }
+  };
+
+  const onResend = async () => {
+    const email = getValues('email');
+    if (!email) return;
+
+    setIsResending(true);
+    try {
+      const resp = await authService.forgotPassword({ email });
+      if (resp.code === 200) {
+        toast({
+          variant: 'success',
+          title: '✅ Enlace enviado',
+          description:
+            'Si el correo está registrado y la cuenta está activa, recibirás un enlace para restablecer tu contraseña.',
+        });
+      } else {
+        toast({
+          variant: 'warning',
+          title: '❌ Error al enviar',
+          description: resp.msg || 'Ocurrió un error al enviar el enlace.',
+        });
+      }
+    } catch {
+      toast({
+        variant: 'warning',
+        title: '❌ Error al enviar',
+        description: 'No se pudo conectar con el servidor.',
+      });
+    } finally {
+      setIsResending(false);
+    }
   };
 
   if (emailSent) {
@@ -66,9 +114,10 @@ export function ForgotPasswordPage() {
             <Button 
               variant="outline" 
               className="w-full gap-2"
-              onClick={() => setEmailSent(false)}
+              onClick={onResend}
+              disabled={isResending}
             >
-              Reenviar correo
+              {isResending ? 'Enviando...' : 'Reenviar correo'}
             </Button>
             <Link to="/login" className="w-full">
               <Button variant="ghost" className="w-full gap-2">

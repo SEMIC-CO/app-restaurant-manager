@@ -23,13 +23,26 @@ import {
 } from '@/components/ui';
 import { ConfigLayout } from '@/app/layout';
 import { ImagePlus, Upload } from 'lucide-react';
-import { formatCurrency, formatFileSize, resolveStorageUrl } from '@/utils';
+import {
+  formatCurrency,
+  formatFileSize,
+  resolveStorageUrl,
+  resolveStockDisplay,
+  formatStockPair,
+} from '@/utils';
 import { ConfigSidebar } from '@/components/common';
 import { toast, useImageUpload, type PreparedImage } from '@/hooks';
-import { categoryService, productService, inventoryCategoryService, inventoryItemService } from '@/services';
+import {
+  categoryService,
+  productService,
+  inventoryCategoryService,
+  inventoryItemService,
+  inventoryMeasurementUnitService,
+} from '@/services';
 import type {
   ApiCategory,
   ApiInventoryItem,
+  ApiMeasurementUnit,
   ApiProduct,
   ApiResponse,
   CreateProductPayload,
@@ -92,6 +105,10 @@ export function ProductFormPage() {
    */
   const [sellableItems, setSellableItems] = React.useState<
     ApiInventoryItem[]
+  >([]);
+  /** Catálogo de unidades: convierte stock base (g) → preferida (kg). */
+  const [measurementUnits, setMeasurementUnits] = React.useState<
+    ApiMeasurementUnit[]
   >([]);
   const { prepare, upload, status } = useImageUpload();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -173,12 +190,14 @@ export function ProductFormPage() {
     let active = true;
     void (async () => {
       try {
-        const [categoriesResp, itemsResp] = await Promise.all([
+        const [categoriesResp, itemsResp, units] = await Promise.all([
           inventoryCategoryService.list({ limit: 100, isActive: true }),
           inventoryItemService.list({ limit: 100, isActive: true }),
+          inventoryMeasurementUnitService.getAll({ isActive: true }),
         ]);
         if (!active) return;
 
+        setMeasurementUnits(units);
         const allItems = itemsResp.code === 200 ? itemsResp.data.items : [];
         const sellableCategory =
           categoriesResp.code === 200
@@ -489,11 +508,16 @@ export function ProductFormPage() {
                       .{' '}
                       {selectedInventoryItem.trackInventory ? (
                         <>
-                          Al vender este producto se descuentan{' '}
+                          Stock:{' '}
                           <span className="font-medium text-foreground">
-                            {selectedInventoryItem.currentStock ?? 0}
-                          </span>{' '}
-                          unidades de ese artículo.
+                            {formatStockPair(
+                              resolveStockDisplay(
+                                selectedInventoryItem,
+                                measurementUnits,
+                              ),
+                            )}
+                          </span>
+                          . Al vender se descuenta de ese artículo.
                         </>
                       ) : (
                         <span className="text-amber-600 dark:text-amber-400">

@@ -99,6 +99,11 @@ interface ChargeDialogProps {
   orderId?: number;
   /** Estado actual del pedido (para decidir los saltos hasta `paid`). */
   orderStatus?: OrderStatus;
+  /**
+   * Caja seleccionada en la vista de Caja: viaja en la factura para que el
+   * backend la guarde en `orders.cash_register_id`.
+   */
+  cashRegisterId?: number;
   /** Se dispara al saldar el pedido completo (la caja limpia el ticket). */
   onSaved?: () => void;
 }
@@ -120,6 +125,7 @@ export function ChargeDialog({
   orderNumber,
   orderId,
   orderStatus,
+  cashRegisterId,
   onSaved,
 }: ChargeDialogProps) {
   const [saving, setSaving] = React.useState(false);
@@ -141,7 +147,10 @@ export function ChargeDialog({
     getTotal,
     paymentMethod,
     tipRate,
+    useCustomTip,
     setTipRate,
+    setUseCustomTip,
+    setCustomTip,
     amountReceived,
     setAmountReceived,
   } = useCartStore();
@@ -247,7 +256,9 @@ export function ChargeDialog({
 
   /** Base de la propina: sobre lo consumido en este cobro. */
   const tipBase = isSplit && mode === 'platos' ? selectedSubtotal : paymentBase;
-  const tip = isSplit ? round2(tipBase * tipRate) : getTip();
+  // Modo "Otro": importe fijo (getTip lo devuelve tal cual); si no, % sobre
+  // la base que corresponde (platos seleccionados o el total del ticket).
+  const tip = useCustomTip || !isSplit ? getTip() : round2(tipBase * tipRate);
   /** Total a cobrar de este pago (incluye la propina). */
   const payable = round2(paymentBase + tip);
 
@@ -414,6 +425,8 @@ export function ChargeDialog({
         items: itemsPayload,
         amount: amountPayload,
         label: labelPayload,
+        // Caja en la que se cobra: el backend la acredita al pedido
+        cashRegisterId,
       });
 
       if (invoiceResp.code !== 200 && invoiceResp.code !== 201) {
@@ -435,6 +448,8 @@ export function ChargeDialog({
         setSelection({});
         setFreeAmount(0);
         setTipRate(0);
+        setUseCustomTip(false);
+        setCustomTip(0);
         setAmountReceived('');
         reset({ name: '', identification: '', email: '' });
         toast({
@@ -761,7 +776,9 @@ export function ChargeDialog({
             )}
             <div className="flex justify-between gap-3">
               <span className="text-muted-foreground">
-                Propina ({Math.round(tipRate * 100)}%)
+                {useCustomTip
+                  ? 'Propina'
+                  : `Propina (${Math.round(tipRate * 100)}%)`}
                 {tip > 0 && (
                   <span className="block text-[11px]">
                     No se factura: es un ingreso del mesero

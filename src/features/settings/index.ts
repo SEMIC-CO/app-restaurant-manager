@@ -9,3 +9,4 @@ export { NominaConfigPage } from './nomina-config-page';
 export { NominaPaymentsPage } from './nomina-payments-page';
 export { ProfilesListPage } from './profiles-list-page';
 export { MyRestaurantPage } from './my-restaurant-page';
+export { CashRegistersListPage } from './cash-registers-list-page';

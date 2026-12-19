@@ -28,7 +28,11 @@ import {
   inventoryMeasurementUnitService,
   inventoryMovementService,
 } from '@/services';
-import { formatCurrency } from '@/utils';
+import {
+  formatCurrency,
+  resolveStockDisplay,
+  formatStockTransition,
+} from '@/utils';
 import { cn } from '@/lib/utils';
 import { apiErrorMessage } from './api-error-message';
 import type {
@@ -54,7 +58,7 @@ function formatMovementDate(value: string | null): string {
 }
 
 /**
- * Kardex de movimientos de la sede: historial paginado con filtros (artículo,
+ * Kardex de movimientos de la sede: historial paginado con filtros (producto,
  * tipo, fechas, texto) y registro de nuevos movimientos.
  *
  * Los movimientos son **append-only** en el backend, así que un dato mal
@@ -98,13 +102,13 @@ export function InventoryMovementsPanel() {
     React.useState<ApiInventoryMovement | null>(null);
   const isFirstSearchRender = React.useRef(true);
 
-  /** Artículos para el selector del diálogo y del filtro (stock de la sede). */
+  /** Productos para el selector del diálogo y del filtro (stock de la sede). */
   const loadItems = React.useCallback(async () => {
     try {
       const resp = await inventoryItemService.list({ limit: 100 });
       if (resp.code === 200) setItems(resp.data.items);
     } catch {
-      /* el historial sigue funcionando sin el selector de artículos */
+      /* el historial sigue funcionando sin el selector de productos */
     }
   }, []);
 
@@ -118,7 +122,7 @@ export function InventoryMovementsPanel() {
       try {
         setMeasurementUnits(await inventoryMeasurementUnitService.getAll());
       } catch {
-        /* la tabla sigue funcionando; la unidad cae a la base del artículo */
+        /* la tabla sigue funcionando; la unidad cae a la base del producto */
       }
     })();
   }, []);
@@ -194,7 +198,7 @@ export function InventoryMovementsPanel() {
 
   /**
    * El `POST /inventory/movements` devuelve el movimiento **sin** `itemName`,
-   * así que el nombre se resuelve desde la lista de artículos ya cargada.
+   * así que el nombre se resuelve desde la lista de productos ya cargada.
    */
   const itemLabel = (itemId: number): string =>
     items.find((item) => item.id === itemId)?.name ?? `#${itemId}`;
@@ -205,16 +209,23 @@ export function InventoryMovementsPanel() {
     `#${unitId}`;
 
   /**
-   * Abreviatura de la unidad base del artículo: es en qué unidad se expresa
-   * el stock y en qué va la cantidad cuando el movimiento no trae `unitId`.
+   * Unidad base del **tipo** (`measurement_units.isBaseUnit`): es en qué se
+   * expresa el stock y la cant. base (p. ej. WEIGHT → g). Si no hay catálogo,
+   * cae a la base del artículo.
    */
-  const baseAbbrev = (item: ApiInventoryItem | undefined): string => {
+  const typeBaseAbbrev = (item: ApiInventoryItem | undefined): string => {
     if (!item) return '';
-    if (item.baseUnitId != null) {
-      const catalog = measurementUnits.find(
-        (unit) => unit.id === item.baseUnitId,
+    const itemBase =
+      item.baseUnitId != null
+        ? (measurementUnits.find((unit) => unit.id === item.baseUnitId) ??
+          null)
+        : null;
+    if (itemBase) {
+      const typeBase = measurementUnits.find(
+        (unit) => unit.type === itemBase.type && unit.isBaseUnit,
       );
-      if (catalog) return catalog.abbreviation;
+      if (typeBase) return typeBase.abbreviation;
+      return itemBase.abbreviation;
     }
     return item.unitOfMeasure;
   };
@@ -234,6 +245,9 @@ export function InventoryMovementsPanel() {
       unitPrice: data.unitPrice,
       reference: data.reference || undefined,
       reason: data.reason || undefined,
+      // Solo entradas/devoluciones: método de pago y, en efectivo, la caja
+      paymentMethod: data.paymentMethod,
+      cashRegisterId: data.cashRegisterId,
     });
 
     if (resp.code === 200 || resp.code === 201) {
@@ -247,7 +261,7 @@ export function InventoryMovementsPanel() {
       // El movimiento es el más reciente: va a la página 1 con los filtros actuales
       setPage(1);
       await load(1, searchQuery, typeFilter, itemFilter, dateFrom, dateTo);
-      // El stock de los artículos cambió: refresca el selector
+      // El stock de los productos cambió: refresca el selector
       await loadItems();
     } else {
       const message = apiErrorMessage(
@@ -265,7 +279,7 @@ export function InventoryMovementsPanel() {
   };
 
   /**
-   * Abre el formulario de corrección: mismo artículo y tipo que el original,
+   * Abre el formulario de corrección: mismo producto y tipo que el original,
    * precargado con lo que estaba registrado (cantidad, costo, precio,
    * referencia) para que solo se arregle lo que estaba mal.
    */
@@ -281,6 +295,8 @@ export function InventoryMovementsPanel() {
       reference: movement.reference,
       unitCost: movement.unitCost,
       unitPrice: movement.unitPrice,
+      paymentMethod: movement.paymentMethod ?? null,
+      cashRegisterId: movement.cashRegisterId ?? null,
     });
     setCorrectionVoidedId(null);
     setIsDialogOpen(true);
@@ -443,7 +459,7 @@ export function InventoryMovementsPanel() {
       description: `El movimiento #${resp.data.id} ya no cuenta para el stock ni para el costo vigente.`,
     });
     setVoidTarget(null);
-    // El stock de la sede cambió: recarga historial y artículos
+    // El stock de la sede cambió: recarga historial y productos
     setPage(1);
     await load(1, searchQuery, typeFilter, itemFilter, dateFrom, dateTo);
     await loadItems();
@@ -491,10 +507,10 @@ export function InventoryMovementsPanel() {
 
           <Select value={itemFilter} onValueChange={setItemFilter}>
             <SelectTrigger className="w-[190px]">
-              <SelectValue placeholder="Artículo" />
+              <SelectValue placeholder="Producto" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="todas">Todos los artículos</SelectItem>
+              <SelectItem value="todas">Todos los productos</SelectItem>
               {items.map((item) => (
                 <SelectItem key={item.id} value={String(item.id)}>
                   {item.name}
@@ -535,7 +551,7 @@ export function InventoryMovementsPanel() {
                     Fecha
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Artículo
+                    Producto
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     Tipo
@@ -599,11 +615,15 @@ export function InventoryMovementsPanel() {
                       (item) => item.id === movement.inventoryItemId,
                     );
                     // Sin `unitId` la cantidad se etiqueta con la unidad
-                    // base del artículo
+                    // base del tipo (como el stock)
                     const quantityUnitLabel =
                       movement.unitId != null
                         ? catalogAbbrev(movement.unitId)
-                        : baseAbbrev(movementItem);
+                        : typeBaseAbbrev(movementItem);
+                    // Stock en dos lecturas: base del tipo + preferida (kg/@)
+                    const stockDisplay = movementItem
+                      ? resolveStockDisplay(movementItem, measurementUnits)
+                      : null;
                     return (
                       <tr
                         key={movement.id}
@@ -671,7 +691,11 @@ export function InventoryMovementsPanel() {
                             isVoided && 'text-muted-foreground line-through',
                           )}
                         >
-                          {movement.baseQuantity ?? '—'}
+                          {movement.baseQuantity != null && stockDisplay
+                            ? `${movement.baseQuantity} ${stockDisplay.baseAbbrev}`
+                            : movement.baseQuantity != null
+                              ? `${movement.baseQuantity}`
+                              : '—'}
                         </td>
                         <td className="px-4 py-4 text-right text-sm tabular-nums whitespace-nowrap">
                           {movement.totalCost !== null
@@ -681,7 +705,13 @@ export function InventoryMovementsPanel() {
                         <td className="px-4 py-4 text-right text-sm tabular-nums whitespace-nowrap">
                           {movement.quantityBefore !== null &&
                           movement.quantityAfter !== null
-                            ? `${movement.quantityBefore} → ${movement.quantityAfter}`
+                            ? stockDisplay
+                              ? formatStockTransition(
+                                  movement.quantityBefore,
+                                  movement.quantityAfter,
+                                  stockDisplay,
+                                )
+                              : `${movement.quantityBefore} → ${movement.quantityAfter}`
                             : '—'}
                         </td>
                         <td className="px-4 py-4 text-sm">

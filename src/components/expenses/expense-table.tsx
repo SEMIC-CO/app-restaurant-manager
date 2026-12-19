@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight, Pencil, Trash2 } from 'lucide-react';
 import { Badge, Card } from '@/components/ui';
 import { formatCurrency } from '@/utils';
-import type { Expense, ExpensePaymentMethod } from '@/types';
+import type { ApiCashRegister, Expense, ExpensePaymentMethod } from '@/types';
 
 const PAYMENT_LABELS: Record<ExpensePaymentMethod, string> = {
   Cash: 'Efectivo',
@@ -16,6 +16,8 @@ interface ExpenseTableProps {
   currentPage: number;
   totalPages: number;
   loading?: boolean;
+  /** Cajas de la sede: para mostrar el nombre en la columna "Caja". */
+  registers: ApiCashRegister[];
   onPageChange: (page: number) => void;
   onEdit: (expense: Expense) => void;
   onDelete: (expense: Expense) => void;
@@ -34,6 +36,21 @@ function paymentBadge(method: ExpensePaymentMethod | null) {
 }
 
 /**
+ * Nombre de la caja que pagó el gasto en efectivo. Sin caja (otros métodos
+ * o gastos antiguos) → "—"; si la caja ya no está en la sede, su id.
+ */
+function registerLabel(
+  cashRegisterId: number | null | undefined,
+  registers: ApiCashRegister[],
+): string {
+  if (cashRegisterId == null) return '—';
+  return (
+    registers.find((register) => register.id === cashRegisterId)?.name ??
+    `Caja #${cashRegisterId}`
+  );
+}
+
+/**
  * Listado de gastos operativos con paginación y acciones
  * (editar / anular). Mismo patrón visual que las tablas de Reportes.
  */
@@ -43,6 +60,7 @@ export function ExpenseTable({
   currentPage,
   totalPages,
   loading = false,
+  registers,
   onPageChange,
   onEdit,
   onDelete,
@@ -72,6 +90,9 @@ export function ExpenseTable({
               <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">
                 Método
               </th>
+              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">
+                Caja
+              </th>
               <th className="px-6 py-3 text-right text-xs font-medium uppercase text-muted-foreground">
                 Monto
               </th>
@@ -84,7 +105,7 @@ export function ExpenseTable({
             {loading && expenses.length === 0 && (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-6 py-10 text-center text-sm text-muted-foreground"
                 >
                   Cargando gastos…
@@ -94,7 +115,7 @@ export function ExpenseTable({
             {!loading && expenses.length === 0 && (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="px-6 py-10 text-center text-sm text-muted-foreground"
                 >
                   No hay gastos en este período.
@@ -119,6 +140,9 @@ export function ExpenseTable({
                 </td>
                 <td className="px-6 py-4 text-sm">
                   {paymentBadge(expense.paymentMethod)}
+                </td>
+                <td className="px-6 py-4 text-sm text-muted-foreground">
+                  {registerLabel(expense.cashRegisterId, registers)}
                 </td>
                 <td className="px-6 py-4 text-right text-sm font-semibold">
                   {formatCurrency(expense.amount)}

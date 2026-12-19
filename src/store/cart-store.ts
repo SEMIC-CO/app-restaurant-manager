@@ -25,6 +25,13 @@ interface CartState {
    * No se persiste: cada ticket/pedido arranca sin propina.
    */
   tipRate: number;
+  /**
+   * Modo "Otro" de propina: en lugar de un %, se teclea un importe fijo
+   * (`customTip`). Se apaga solo al elegir una opción de porcentaje.
+   */
+  useCustomTip: boolean;
+  /** Importe de la propina personalizada (solo tiene efecto con `useCustomTip`). */
+  customTip: number;
   /** Importe (en efectivo) que entrega el cliente; vacío = sin informar. */
   amountReceived: string;
 
@@ -35,7 +42,12 @@ interface CartState {
   setCustomerName: (name: string) => void;
   setTable: (table: FloorTable | null) => void;
   setPaymentMethod: (method: PaymentMethod) => void;
+  /** Elige un % de propina y apaga el modo "Otro". */
   setTipRate: (rate: number) => void;
+  /** Importe de la propina personalizada (NaN o negativo → 0). */
+  setCustomTip: (amount: number) => void;
+  /** Activa/desactiva el modo "Otro" sin pisar el importe tecleado. */
+  setUseCustomTip: (use: boolean) => void;
   /** Efectivo recibido en la caja (texto para poder borrar el campo). */
   setAmountReceived: (value: string) => void;
   /** Reemplaza el ticket con los datos (ítems, cliente, mesa) de un pedido. */
@@ -67,6 +79,8 @@ export const useCartStore = create<CartState>((set, get) => ({
   paymentMethod: 'cash',
   loadedOrder: null,
   tipRate: 0,
+  useCustomTip: false,
+  customTip: 0,
   amountReceived: '',
 
   addItem: (item) => {
@@ -121,7 +135,10 @@ export const useCartStore = create<CartState>((set, get) => ({
   setCustomerName: (customerName) => set({ customerName }),
   setTable: (table) => set({ table }),
   setPaymentMethod: (paymentMethod) => set({ paymentMethod }),
-  setTipRate: (tipRate) => set({ tipRate }),
+  setTipRate: (tipRate) => set({ tipRate, useCustomTip: false }),
+  setCustomTip: (customTip) =>
+    set({ customTip: Number.isFinite(customTip) ? Math.max(0, customTip) : 0 }),
+  setUseCustomTip: (useCustomTip) => set({ useCustomTip }),
   setAmountReceived: (amountReceived) => set({ amountReceived }),
 
   loadOrder: ({ order, items, customerName = '', table = null }) =>
@@ -131,6 +148,8 @@ export const useCartStore = create<CartState>((set, get) => ({
       table,
       loadedOrder: order,
       tipRate: 0,
+      useCustomTip: false,
+      customTip: 0,
       amountReceived: '',
     }),
 
@@ -140,6 +159,8 @@ export const useCartStore = create<CartState>((set, get) => ({
     table: null,
     loadedOrder: null,
     tipRate: 0,
+    useCustomTip: false,
+    customTip: 0,
     amountReceived: '',
   }),
 
@@ -155,9 +176,14 @@ export const useCartStore = create<CartState>((set, get) => ({
     return get().loadedOrder?.discount ?? 0;
   },
 
-  /** Propina: % elegido sobre el subtotal (0 si es voluntaria y no se eligió). */
+  /**
+   * Propina: importe del modo "Otro" (fijo, sin calcular) o el % elegido
+   * sobre el subtotal. `0` si no se eligió nada.
+   */
   getTip: () => {
-    return get().getSubtotal() * get().tipRate;
+    const state = get();
+    if (state.useCustomTip) return state.customTip;
+    return state.getSubtotal() * state.tipRate;
   },
 
   getTotal: () => {

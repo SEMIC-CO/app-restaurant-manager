@@ -7,6 +7,7 @@ import { Button } from '@/components/ui';
 import {
   OrderCard,
   OrderDetailPanel,
+  OrdersFooter,
 } from '@/components/pos';
 import { toast, useMediaQuery } from '@/hooks';
 import { orderService, productService } from '@/services';
@@ -126,6 +127,41 @@ export function OrdersPage() {
     };
   }, [setOrders]);
 
+  /**
+   * Pedido preseleccionado al llegar desde Mesas (router state): si no está
+   * en la lista de hoy (p. ej. un pedido activo de la madrugada anterior),
+   * se trae por id para que el detalle lo muestre aunque el listado no lo
+   * tenga. Si ya está, no se hace nada.
+   */
+  useEffect(() => {
+    if (loading || !selectedId) return;
+    if (orders.some((order) => order.id === selectedId)) return;
+
+    let active = true;
+    void (async () => {
+      try {
+        const [orderResp, products] = await Promise.all([
+          orderService.getById(Number(selectedId)),
+          productService.listAll(),
+        ]);
+        if (!active || orderResp.code !== 200) return;
+        const nameByProduct = new Map(
+          products.map((product) => [product.id, product.name]),
+        );
+        const fetched = mapApiOrder(orderResp.data, nameByProduct);
+        if (orders.some((order) => order.id === fetched.id)) return;
+        setOrders([fetched, ...orders]);
+      } catch {
+        // Sin toast: es un complemento del flujo de navegación; si falla,
+        // el listado normal sigue funcionando.
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [loading, selectedId, orders, setOrders]);
+
   // Conteo por tag para mostrar la cantidad en cada filtro
   const counts = useMemo(() => {
     const result: Record<TypeFilter, number> = { todas: orders.length, mesa: 0, 'para-llevar': 0, domicilio: 0 };
@@ -239,6 +275,7 @@ export function OrdersPage() {
 
         <POSLayout
           wide
+          footer={<OrdersFooter orders={orders} />}
           main={
             <div className="space-y-6">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

@@ -3,9 +3,11 @@ import {
   LoginPage,
   RegisterPage,
   ForgotPasswordPage,
+  ResetPasswordPage,
   ActivateAccountPage,
   POSPage,
   CheckoutPage,
+  CashRegisterPage,
   KitchenPage,
   DeliveryPage,
   AnalyticsPage,
@@ -27,6 +29,7 @@ import {
   NominaPaymentsPage,
   ProfilesListPage,
   MyRestaurantPage,
+  CashRegistersListPage,
   AlertDemoPage,
   OrdersPage,
   OrderCreatePage,
@@ -51,6 +54,7 @@ function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/registro" element={<RegisterPage />} />
           <Route path="/recuperar-contrasena" element={<ForgotPasswordPage />} />
+          <Route path="/restablecer-contrasena" element={<ResetPasswordPage />} />
           <Route path="/activar-cuenta" element={<ActivateAccountPage />} />
         </Route>
 
@@ -68,6 +72,7 @@ function App() {
           <Route path="/cocina" element={<KitchenPage />} />
           <Route path="/entregas" element={<DeliveryPage />} />
           <Route path="/caja" element={<POSPage />} />
+          <Route path="/caja/cuadre" element={<CashRegisterPage />} />
           <Route path="/caja/vista-cliente" element={<CustomerDisplayPage />} />
           <Route path="/facturacion" element={<BillingPage />} />
           <Route path="/facturacion/:invoiceId" element={<InvoiceDetailPage />} />
@@ -103,6 +108,7 @@ function App() {
             path="/configuracion/mi-restaurante"
             element={<MyRestaurantPage />}
           />
+          <Route path="/configuracion/cajas" element={<CashRegistersListPage />} />
 
           {/* Demo */}
           <Route path="/demo/alerts" element={<AlertDemoPage />} />
