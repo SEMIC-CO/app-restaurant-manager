@@ -9,11 +9,11 @@ import type { ToastActionElement, ToastProps } from '@/components/ui/toast';
 const TOAST_LIMIT = 2;
 const TOAST_REMOVE_DELAY = 5000;
 /**
- * Duración por defecto de TODOS los avisos (ms): se muestran y se ocultan
- * casi enseguida (sub-segundo) para no tapar la pantalla. Cada toast puede
- * sobreescribirla pasando su propio `duration`.
+ * Duración por defecto de TODOS los avisos (ms): 1,8 s para que dé tiempo a
+ * leer el mensaje sin monopolizar la pantalla. Cada toast puede sobreescribirla
+ * pasando su propio `duration`.
  */
-const DEFAULT_TOAST_DURATION = 800;
+const DEFAULT_TOAST_DURATION = 1800;
 
 type ToasterToast = ToastProps & {
   id: string;

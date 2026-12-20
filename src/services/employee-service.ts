@@ -54,6 +54,24 @@ class EmployeeService {
         });
     }
 
+    /**
+     * Todos los empleados activos, recorriendo todas las páginas
+     * (máx. 10 × 100). Para poblar selects de autocompletado.
+     */
+    async listAllActive(): Promise<ApiEmployee[]> {
+        const items: ApiEmployee[] = [];
+        let page = 1;
+        let totalPages = 1;
+        do {
+            const resp = await this.list({ page, limit: 100, active: true });
+            if (resp.code !== 200) break;
+            items.push(...resp.data.items);
+            totalPages = resp.data.totalPages;
+            page += 1;
+        } while (page <= totalPages && page <= 10);
+        return items;
+    }
+
 }
 
 export const employeeService = new EmployeeService();

@@ -19,15 +19,23 @@ import { ConfigLayout } from '@/app/layout';
 import { ConfigSidebar } from '@/components/common';
 import { toast } from '@/hooks';
 import {
+  employeeService,
   headquarterService,
   profileService,
   userService,
 } from '@/services';
+import type { ApiEmployee } from '@/types';
 import { useAuthStore } from '@/store';
 import { Loader2, ArrowLeft, UserPlus, Save } from 'lucide-react';
 
 /** Selector de Radix no admite `value=""`: se usa esta marca para "sin sede". */
 const NO_VALUE = 'none';
+
+/**
+ * Duración de los avisos de esta página (ms): el default global (800 ms)
+ * está pensado para el POS y aquí no da tiempo a leer el mensaje.
+ */
+const TOAST_DURATION_MS = 5000;
 
 const buildUserSchema = (isEditing: boolean) => {
   const schema = z.object({
@@ -101,6 +109,9 @@ export function UserCreatePage() {
   const [headquarters, setHeadquarters] = React.useState<
     Array<{ id: number; name: string }>
   >([]);
+  /** Empleados activos: al elegir uno se autocompleta el formulario. */
+  const [employees, setEmployees] = React.useState<ApiEmployee[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = React.useState(NO_VALUE);
   const [loadingLookups, setLoadingLookups] = React.useState(true);
   const [loadingUser, setLoadingUser] = React.useState(isEditing);
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -136,20 +147,47 @@ export function UserCreatePage() {
   const profileId = useWatch({ control, name: 'profileId' });
   const headquarterId = useWatch({ control, name: 'headquarterId' });
 
-  // Catálogos de perfil y sede.
+  /** Rellena el formulario con los datos del empleado elegido. */
+  const handleEmployeeSelect = (value: string) => {
+    setSelectedEmployeeId(value);
+    if (value === NO_VALUE) return;
+    const employee = employees.find((item) => String(item.id) === value);
+    if (!employee) return;
+    setValue('name', employee.name, { shouldValidate: true, shouldDirty: true });
+    setValue('email', employee.email ?? '', {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+    setValue('telephone', employee.phone ?? '', {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+    if (employee.headquarterId) {
+      setValue('headquarterId', employee.headquarterId, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    }
+  };
+
+  // Catálogos de perfil, sede y empleados activos.
   React.useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const [profilesResp, headquartersResp] = await Promise.all([
-          profileService.list(),
-          headquarterService.list({ page: 1, limit: 100 }),
-        ]);
+        const [profilesResp, headquartersResp, employeesList] =
+          await Promise.all([
+            profileService.list(),
+            headquarterService.list({ page: 1, limit: 100 }),
+            // Si fallan los empleados, el formulario sigue funcionando sin el select.
+            employeeService.listAllActive().catch(() => null),
+          ]);
         if (!active) return;
         if (profilesResp.code === 200) setProfiles(profilesResp.data);
         if (headquartersResp.code === 200) {
           setHeadquarters(headquartersResp.data.items);
         }
+        if (employeesList) setEmployees(employeesList);
       } catch {
         if (active) {
           setLoadError('No se pudieron cargar los perfiles ni las sedes.');
@@ -218,6 +256,7 @@ export function UserCreatePage() {
           variant: 'warning',
           title: '❌ Error al actualizar',
           description: message,
+          duration: TOAST_DURATION_MS,
         });
         throw new Error(message);
       }
@@ -234,6 +273,7 @@ export function UserCreatePage() {
             variant: 'warning',
             title: '❌ Contraseña no actualizada',
             description: message,
+            duration: TOAST_DURATION_MS,
           });
           throw new Error(message);
         }
@@ -243,6 +283,7 @@ export function UserCreatePage() {
         variant: 'success',
         title: '✅ Usuario actualizado',
         description: 'Los datos del usuario se han actualizado correctamente.',
+        duration: TOAST_DURATION_MS,
       });
     } else {
       const resp = await userService.create({
@@ -262,6 +303,7 @@ export function UserCreatePage() {
           variant: 'warning',
           title: '❌ Error al crear',
           description: message,
+          duration: TOAST_DURATION_MS,
         });
         throw new Error(message);
       }
@@ -271,6 +313,7 @@ export function UserCreatePage() {
         variant: 'success',
         title: '✅ Usuario creado',
         description: `El usuario "${resp.data.name}" se ha creado correctamente.`,
+        duration: TOAST_DURATION_MS,
       });
     }
 
@@ -338,6 +381,35 @@ export function UserCreatePage() {
                   <div>
                     <h3 className="font-semibold mb-4">Información Personal</h3>
                   </div>
+
+                  {!isEditing && (
+                    <div className="space-y-2">
+                      <Label htmlFor="user-employee">Empleado (opcional)</Label>
+                      <Select
+                        value={selectedEmployeeId}
+                        onValueChange={handleEmployeeSelect}
+                      >
+                        <SelectTrigger id="user-employee" disabled={busy}>
+                          <SelectValue placeholder="Selecciona un empleado para autocompletar" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {employees.map((employee) => (
+                            <SelectItem
+                              key={employee.id}
+                              value={String(employee.id)}
+                            >
+                              {employee.name}
+                              {employee.email ? ` — ${employee.email}` : ''}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Al elegir un empleado se rellenan nombre, correo,
+                        teléfono y sede.
+                      </p>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <Label htmlFor="user-name">Nombre Completo *</Label>
