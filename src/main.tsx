@@ -6,39 +6,35 @@ import { forceAppUpdate } from '@/utils'
 
 declare const __APP_VERSION__: string
 
-// El service worker puede seguir sirviendo un index.html viejo aunque ya se
-// haya desplegado un build nuevo (sw.js cacheado por el proxy o el navegador).
-// version.json se pide siempre por red: si no coincide con la versión del
-// bundle, se da de baja el SW, se limpian las cachés y se recarga sin caché.
+async function recoverFromStaleBuild(targetVersion?: string): Promise<void> {
+  const key = `app-reload-${targetVersion ?? 'preload'}`
+  if (sessionStorage.getItem(key)) return
+  sessionStorage.setItem(key, '1')
+  await forceAppUpdate(targetVersion ?? __APP_VERSION__)
+}
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault()
+  void recoverFromStaleBuild()
+})
+
 async function ensureLatestBuild(): Promise<void> {
   try {
-    const response = await fetch(`/version.json?t=${Date.now()}`, {
-      cache: 'no-store',
-    })
-    if (!response.ok) return
-
-    const data = (await response.json()) as { version?: string }
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return
+    const data = (await res.json()) as { version?: string }
     if (!data.version || data.version === __APP_VERSION__) return
-
-    // Evita un bucle de recargas si por algún motivo la versión sigue sin coincidir.
-    if (sessionStorage.getItem('app-version-reload') === data.version) return
-    sessionStorage.setItem('app-version-reload', data.version)
-
-    await forceAppUpdate(data.version)
+    await recoverFromStaleBuild(data.version)
   } catch {
-    // Sin conexión o version.json no disponible: sigue el ciclo normal del SW.
+    // Sin red: sigue el ciclo normal.
   }
 }
 
 if (import.meta.env.DEV && 'serviceWorker' in navigator) {
-  // Si se probó la PWA en dev antes de desactivar devOptions, el SW viejo puede
-  // seguir controlando la página y sirviendo index.html en caché. Se da de baja
-  // una sola vez para que el HMR vuelva a mostrar los cambios.
-  void navigator.serviceWorker.getRegistrations().then((registrations) => {
-    registrations.forEach((registration) => void registration.unregister())
+  void navigator.serviceWorker.getRegistrations().then((regs) => {
+    regs.forEach((r) => void r.unregister())
   })
 } else if (import.meta.env.PROD) {
-  // La recarga forzada lleva ?v=... para no pedir el HTML desde la caché HTTP.
   if (new URLSearchParams(window.location.search).has('v')) {
     window.history.replaceState(null, '', window.location.pathname + window.location.hash)
   }
