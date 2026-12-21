@@ -599,7 +599,7 @@ export function CashRegisterPage() {
                     <p className="text-xs text-muted-foreground">
                       {listMode === 'detailed'
                         ? 'Detallado: cada venta muestra los ítems del pedido y cantidades.'
-                        : 'Las ventas en efectivo se agregan solas al facturar.'}
+                        : 'Se registran automáticamente las ventas, gastos y compras de inventario en efectivo.'}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 print:hidden">

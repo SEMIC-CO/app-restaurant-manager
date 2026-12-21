@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -118,7 +118,6 @@ export function ProductFormPage() {
     handleSubmit,
     control,
     formState: { errors, isSubmitting },
-    watch,
     setValue,
     reset,
   } = useForm<ProductFormData>({
@@ -135,7 +134,7 @@ export function ProductFormPage() {
     },
   });
 
-  const formValues = watch();
+  const formValues = useWatch({ control });
   const selectedCategory = categories.find(
     (category) => category.id === Number(formValues.categoryId),
   );
@@ -776,9 +775,9 @@ export function ProductFormPage() {
                       🥟
                     </div>
                   )}
-                  {formValues.price > 0 && (
+                  {(formValues.price ?? 0) > 0 && (
                     <Badge className="absolute right-2 top-2 bg-primary text-primary-foreground">
-                      {formatCurrency(formValues.price)}
+                      {formatCurrency(formValues.price ?? 0)}
                     </Badge>
                   )}
                 </div>
@@ -787,7 +786,7 @@ export function ProductFormPage() {
                     {formValues.name || 'Nombre del Producto'}
                   </h3>
                   <p className="text-sm text-primary font-medium">
-                    {formValues.price > 0 ? formatCurrency(formValues.price) : '$0.00'}
+                    {(formValues.price ?? 0) > 0 ? formatCurrency(formValues.price ?? 0) : '$0.00'}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {selectedCategory

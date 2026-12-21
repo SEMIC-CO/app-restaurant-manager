@@ -10,30 +10,106 @@ export interface OrderEventHandlers {
   onOrderDeleted?: (info: { id: number }) => void;
 }
 
-/**
- * Conecta a los eventos de pedidos del backend (Socket.IO) usando el access
- * token del usuario. El servidor solo emite eventos de la **sede** del token
- * (las conexiones sin token válido se desconectan).
- */
-export function connectOrderEvents(
-  accessToken: string,
-  handlers: OrderEventHandlers,
-): Socket {
+export interface OrderEventsSubscription {
+  disconnect: () => void;
+}
+
+interface SingletonState {
+  token: string;
+  socket: Socket;
+  subscribers: Set<OrderEventHandlers>;
+  disposeTimer: ReturnType<typeof setTimeout> | null;
+}
+
+let activeState: SingletonState | null = null;
+
+function dispatch<K extends keyof OrderEventHandlers>(
+  event: K,
+  ...args: Parameters<NonNullable<OrderEventHandlers[K]>>
+): void {
+  if (!activeState) return;
+  for (const handlers of activeState.subscribers) {
+    const fn = handlers[event] as
+      | ((...params: Parameters<NonNullable<OrderEventHandlers[K]>>) => void)
+      | undefined;
+    fn?.(...args);
+  }
+}
+
+function createSocket(token: string): Socket {
   const socket = io(SOCKET_ORIGIN, {
-    auth: { token: accessToken },
+    auth: { token },
     transports: ['websocket', 'polling'],
     reconnection: true,
   });
 
-  socket.on('order:created', (order: ApiOrder) => {
-    handlers.onOrderCreated?.(order);
-  });
-  socket.on('order:updated', (order: ApiOrder) => {
-    handlers.onOrderUpdated?.(order);
-  });
-  socket.on('order:deleted', (info: { id: number }) => {
-    handlers.onOrderDeleted?.(info);
-  });
+  socket.on('order:created', (order: ApiOrder) =>
+    dispatch('onOrderCreated', order),
+  );
+  socket.on('order:updated', (order: ApiOrder) =>
+    dispatch('onOrderUpdated', order),
+  );
+  socket.on('order:deleted', (info: { id: number }) =>
+    dispatch('onOrderDeleted', info),
+  );
 
   return socket;
+}
+
+/**
+ * Suscripción compartida a los eventos de pedidos (Socket.IO).
+ *
+ * Reutiliza una única conexión por sesión (access token): evita abrir y cerrar
+ * sockets repetidos al navegar o bajo el doble montaje de React StrictMode.
+ * Cierra la conexión real 150 ms después de que se va el último suscriptor.
+ */
+export function connectOrderEvents(
+  accessToken: string,
+  handlers: OrderEventHandlers,
+): OrderEventsSubscription {
+  if (activeState && activeState.token !== accessToken) {
+    disconnectOrderEvents();
+  }
+
+  if (!activeState) {
+    activeState = {
+      token: accessToken,
+      socket: createSocket(accessToken),
+      subscribers: new Set(),
+      disposeTimer: null,
+    };
+  } else if (activeState.disposeTimer !== null) {
+    clearTimeout(activeState.disposeTimer);
+    activeState.disposeTimer = null;
+  }
+
+  const state = activeState;
+  state.subscribers.add(handlers);
+
+  let unsubscribed = false;
+  return {
+    disconnect() {
+      if (unsubscribed) return;
+      unsubscribed = true;
+      state.subscribers.delete(handlers);
+      if (state.subscribers.size === 0 && state.disposeTimer === null) {
+        state.disposeTimer = setTimeout(() => {
+          if (state.subscribers.size === 0 && activeState === state) {
+            state.socket.disconnect();
+            activeState = null;
+          }
+        }, 150);
+      }
+    },
+  };
+}
+
+/** Cierra la conexión compartida al instante (p. ej. al cerrar sesión). */
+export function disconnectOrderEvents(): void {
+  if (!activeState) return;
+  if (activeState.disposeTimer !== null) {
+    clearTimeout(activeState.disposeTimer);
+  }
+  activeState.socket.disconnect();
+  activeState = null;
 }

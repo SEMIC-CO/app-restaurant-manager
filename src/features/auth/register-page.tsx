@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { Link, useNavigate } from "react-router-dom";
@@ -60,8 +60,8 @@ export function RegisterPage() {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
-    watch,
     setValue,
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -85,21 +85,25 @@ export function RegisterPage() {
   const [cities, setCities] = useState<City[]>([]);
 
   useEffect(() => {
-    getCountries();
+    let active = true;
+    void (async () => {
+      try {
+        const resp = await locationService.listCountries();
+        if (active) setCountries(resp);
+      } catch {
+        if (active) {
+          toast({
+            variant: "warning",
+            title: "❌ Error al cargar",
+            description: "No se pudo obtener el listado de países.",
+          });
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
-
-  const getCountries = async () => {
-    try {
-      const resp = await locationService.listCountries();
-      setCountries(resp);
-    } catch {
-      toast({
-        variant: "warning",
-        title: "❌ Error al cargar",
-        description: "No se pudo obtener el listado de países.",
-      });
-    }
-  };
 
   const onChangeCountry = async (countryId: string) => {
     setValue("countryId", countryId);
@@ -127,7 +131,10 @@ export function RegisterPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const acceptTerms = watch("acceptTerms");
+  const countryIdValue = useWatch({ control, name: "countryId" });
+  const departmentIdValue = useWatch({ control, name: "departmentId" });
+  const cityIdValue = useWatch({ control, name: "cityId" });
+  const acceptTerms = useWatch({ control, name: "acceptTerms" });
 
   const onSubmit = async (data: RegisterFormData) => {
     const payload: RegisterPayload = {
@@ -276,7 +283,7 @@ export function RegisterPage() {
               <div className="space-y-2 flex-1">
                 <Label htmlFor="country">País</Label>
                 <Select
-                  value={watch("countryId") || undefined}
+                  value={countryIdValue || undefined}
                   onValueChange={(value) => onChangeCountry(value)}
                 >
                   <SelectTrigger id="country">
@@ -304,9 +311,9 @@ export function RegisterPage() {
               <div className="space-y-2 flex-1">
                 <Label htmlFor="department">Departamento</Label>
                 <Select
-                  value={watch("departmentId") || undefined}
+                  value={departmentIdValue || undefined}
                   onValueChange={(value) => onChangeDepartment(value)}
-                  disabled={!watch("countryId") || departments.length === 0}
+                  disabled={!countryIdValue || departments.length === 0}
                 >
                   <SelectTrigger id="department">
                     <SelectValue placeholder="Selecciona un departamento" />
@@ -332,9 +339,9 @@ export function RegisterPage() {
               <div className="space-y-2 flex-1">
                 <Label htmlFor="city">Ciudad</Label>
                 <Select
-                  value={watch("cityId") || undefined}
+                  value={cityIdValue || undefined}
                   onValueChange={(value) => setValue("cityId", value)}
-                  disabled={!watch("departmentId") || cities.length === 0}
+                  disabled={!departmentIdValue || cities.length === 0}
                 >
                   <SelectTrigger id="city">
                     <SelectValue placeholder="Selecciona una ciudad" />

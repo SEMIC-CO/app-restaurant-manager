@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
@@ -78,7 +78,6 @@ export function ProductFormDialog({
     control,
     formState: { errors, isSubmitting },
     setValue,
-    watch,
     reset,
   } = useForm<ProductFormData>({
     resolver: zodResolver(productSchema),
@@ -101,8 +100,8 @@ export function ProductFormDialog({
         },
   });
 
-  const isAvailable = watch('isAvailable');
-  const selectedCategoryId = watch('categoryId');
+  const isAvailable = useWatch({ control, name: 'isAvailable' });
+  const selectedCategoryId = useWatch({ control, name: 'categoryId' });
 
   React.useEffect(() => {
     if (open && product) {

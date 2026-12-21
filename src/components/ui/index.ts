@@ -1,4 +1,5 @@
-export { Button, buttonVariants } from "./button";
+export { Button } from "./button";
+export { buttonVariants } from "./button-variants";
 export type { ButtonProps } from "./button";
 
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from "./card";
@@ -9,7 +10,8 @@ export type { InputProps } from "./input";
 export { MoneyInput } from "./money-input";
 export type { MoneyInputProps } from "./money-input";
 
-export { Badge, badgeVariants } from "./badge";
+export { Badge } from "./badge";
+export { badgeVariants } from "./badge-variants";
 export type { BadgeProps } from "./badge";
 
 export { Label } from "./label";

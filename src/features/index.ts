@@ -13,3 +13,4 @@ export { DashboardPage } from './dashboard';
 export { ProductsListPage, CategoriesListPage, UsersListPage, UserCreatePage, TablesListPage, EmployeesListPage, EmployeePayrollPage, NominaConfigPage, NominaPaymentsPage, ProfilesListPage, MyRestaurantPage, CashRegistersListPage } from './settings';
 export { OrdersPage, OrderCreatePage, TablesPage } from './orders';
 export { AlertDemoPage } from './demo';
+export { NotFoundPage } from './not-found';

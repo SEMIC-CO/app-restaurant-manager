@@ -309,6 +309,14 @@ export function ProductsListPage() {
     }
   };
 
+  const recipeProductInfo = React.useMemo(
+    () =>
+      recipeProduct
+        ? { id: recipeProduct.id, name: recipeProduct.name }
+        : null,
+    [recipeProduct],
+  );
+
   return (
     <ConfigLayout
       sidebar={<ConfigSidebar />}
@@ -517,11 +525,7 @@ export function ProductsListPage() {
           <RecipeFormDialog
             open={recipeOpen}
             onOpenChange={setRecipeOpen}
-            product={
-              recipeProduct
-                ? { id: recipeProduct.id, name: recipeProduct.name }
-                : null
-            }
+            product={recipeProductInfo}
             recipe={recipe}
             inventoryItems={inventoryItems}
             unitsByItem={unitsByItem}

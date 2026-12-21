@@ -1,6 +1,8 @@
-import { Clock, Calendar, CalendarDays, CalendarRange, Search } from 'lucide-react';
+import { Clock, Calendar, CalendarDays, CalendarRange, Search, User } from 'lucide-react';
 import { Input } from '@/components/ui';
+import { useCurrentHeadquarter } from '@/hooks';
 import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/store';
 
 interface PeriodFilter {
   id: string;
@@ -47,6 +49,10 @@ export function BillingSidebar({
   variant = 'sidebar',
 }: BillingSidebarProps) {
   const inline = variant === 'inline';
+  const headquarter = useCurrentHeadquarter();
+  const user = useAuthStore((state) => state.user);
+  const businessLabel = headquarter?.name ?? 'RestoBar Manager';
+  const userLabel = user?.name ?? user?.email ?? 'Usuario';
 
   return (
     <div
@@ -176,11 +182,15 @@ export function BillingSidebar({
       >
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20">
-            👤
+            <User className="h-5 w-5" />
           </div>
-          <div>
-            <p className="font-medium">Caja 01</p>
-            <p className="text-sm opacity-80">Carlos R.</p>
+          <div className="min-w-0">
+            <p className="truncate font-medium" title={businessLabel}>
+              {businessLabel}
+            </p>
+            <p className="truncate text-sm opacity-80" title={userLabel}>
+              {userLabel}
+            </p>
           </div>
         </div>
       </div>

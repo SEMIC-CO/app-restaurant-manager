@@ -376,6 +376,8 @@ export function InventoryMovementsPanel() {
         unitPrice: data.unitPrice,
         reference: data.reference || undefined,
         reason: data.reason || undefined,
+        paymentMethod: data.paymentMethod,
+        cashRegisterId: data.cashRegisterId,
       });
     } catch {
       toast({

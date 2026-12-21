@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { CheckCircle, StickyNote } from 'lucide-react';
 import { Card, Button, Badge } from '@/components/ui';
 import { StatusBadge } from '@/components/common/status-badge';
@@ -22,12 +23,11 @@ function getTimeBadgeStatus(minutes: number) {
   return 'normal';
 }
 
-function formatWaitTime(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
+function formatWaitTime(date: Date, nowMs: number): string {
+  const diffMs = Math.max(0, nowMs - date.getTime());
   const diffMins = Math.floor(diffMs / 60000);
   const diffSecs = Math.floor((diffMs % 60000) / 1000);
-  
+
   if (diffMins < 1) return `${diffSecs}s`;
   return `${diffMins} min`;
 }
@@ -54,10 +54,21 @@ function getOrderTypeLabel(type: OrderType, tableNumber?: string): string {
  * Ticket card for kitchen display showing order items and wait time
  */
 export function TicketCard({ order, onMarkReady, updating = false }: TicketCardProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
   // Ticket finalizado: ya está listo (en espera de entrega) o entregado.
   const isFinished = order.status !== 'pending' && order.status !== 'preparing';
-  const waitTime = formatWaitTime(order.createdAt);
-  const waitMinutes = Math.floor((Date.now() - order.createdAt.getTime()) / 60000);
+
+  useEffect(() => {
+    if (isFinished) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isFinished]);
+
+  const waitTime = formatWaitTime(order.createdAt, nowMs);
+  const waitMinutes = Math.floor(
+    Math.max(0, nowMs - order.createdAt.getTime()) / 60000,
+  );
   const badgeStatus = getTimeBadgeStatus(waitMinutes);
 
   // Determine card border color based on urgency (los tickets finalizados usan color fijo)

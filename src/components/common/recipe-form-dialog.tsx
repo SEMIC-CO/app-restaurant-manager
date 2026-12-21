@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
@@ -198,7 +198,6 @@ export function RecipeFormDialog({
     register,
     handleSubmit,
     control,
-    watch,
     setValue,
     reset,
     formState: { errors, isSubmitting },
@@ -218,8 +217,8 @@ export function RecipeFormDialog({
     name: 'ingredients',
   });
 
-  const watchedIngredients = watch('ingredients');
-  const watchedName = watch('name');
+  const watchedIngredients = useWatch({ control, name: 'ingredients' });
+  const watchedName = useWatch({ control, name: 'name' });
 
   /**
    * Precarga al abrir. Depende de `recipe`/`product`/`open`; las unidades
@@ -235,8 +234,13 @@ export function RecipeFormDialog({
       return;
     }
     const key = recipe ? `r:${recipe.id}` : `n:${product?.id ?? 0}`;
-    // Si ya precargamos esta receta con las mismas unidades, no resetear.
-    if (loadedKeyRef.current === key && recipe) return;
+    const hasAllUnits = recipe
+      ? recipe.ingredients.every(
+          (row) => (unitsByItem[row.inventoryItemId] ?? []).length > 0,
+        )
+      : true;
+    // Si ya precargamos esta receta (con sus unidades), no resetear.
+    if (loadedKeyRef.current === key && hasAllUnits) return;
 
     if (recipe) {
       reset({
