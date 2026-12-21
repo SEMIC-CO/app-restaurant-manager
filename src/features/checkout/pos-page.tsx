@@ -93,8 +93,6 @@ export function POSPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
-  /** Facturas de HOY: alimentan el footer (cobrado, métodos, propinas). */
-  const [todayInvoices, setTodayInvoices] = useState<ApiInvoice[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedTable, setSelectedTable] = useState<FloorTable | null>(null);
   /** Formulario de cobro (Cobrar → datos del cliente, efectivo y factura). */
@@ -111,6 +109,8 @@ export function POSPage() {
   const [cashState, setCashState] = useState<CashRegisterCurrentState | null>(
     null,
   );
+  /** Facturas cobradas en la sesión abierta (desglose por método de pago). */
+  const [sessionInvoices, setSessionInvoices] = useState<ApiInvoice[]>([]);
   /** Solo el ADMINISTRADOR ve el selector de caja en el header. */
   const isAdmin = useNavigationStore((state) => state.isAdmin);
   /** Selección compartida con el Cuadre de caja. */
@@ -138,6 +138,30 @@ export function POSPage() {
         if (mineResp.code === 200) setCashMine(mineResp.data);
         if (stateResp.code === 200) {
           setCashState(stateResp.data);
+          // Facturas de la sesión abierta: desde la apertura hasta hoy,
+          // filtradas por esta caja. Sirven para el desglose Efectivo/Tarjeta/QR.
+          if (stateResp.data.activeSession) {
+            const openedAt = new Date(stateResp.data.activeSession.openedAt);
+            const dateFrom = openedAt.toISOString().slice(0, 10);
+            const dateTo = toISODate();
+            const invResp = await invoiceService.list({
+              dateFrom,
+              dateTo,
+              limit: 100,
+            });
+            if (invResp.code === 200) {
+              const registerId = stateResp.data.register.id;
+              setSessionInvoices(
+                invResp.data.items.filter(
+                  (invoice) =>
+                    (invoice.cashRegisterId ?? 0) === registerId &&
+                    invoice.status !== 'cancelled',
+                ),
+              );
+            }
+          } else {
+            setSessionInvoices([]);
+          }
         } else if (stateResp.code === 404 && selectedRegisterId !== null) {
           // Selección obsoleta (caja eliminada): se limpia y reconsulta.
           setSelectedRegisterId(null);
@@ -177,16 +201,13 @@ export function POSPage() {
 
   const load = useCallback(async () => {
     try {
-      // Rango del día local en AAAA-MM-DD (formato que espera /invoices).
-      const today = toISODate();
-      const [ordersResps, products, invoicesResp] = await Promise.all([
+      const [ordersResps, products] = await Promise.all([
         Promise.all(
           CHARGEABLE_ORDER_STATUSES.map((status) =>
             orderService.list({ limit: 100, status }),
           ),
         ),
         productService.listAll(),
-        invoiceService.list({ limit: 100, dateFrom: today, dateTo: today }),
       ]);
 
       const failed = ordersResps.find((resp) => resp.code !== 200);
@@ -208,11 +229,6 @@ export function POSPage() {
           .map((order) => mapApiOrder(order, nameByProduct))
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
       );
-
-      // El footer no depende de las facturas: si fallan, se queda vacío.
-      if (invoicesResp.code === 200) {
-        setTodayInvoices(invoicesResp.data.items);
-      }
     } catch {
       toast({
         variant: "warning",
@@ -254,21 +270,6 @@ export function POSPage() {
   const selectedOrder = useMemo(
     () => orders.find((order) => order.id === selectedId) ?? null,
     [orders, selectedId],
-  );
-
-  /**
-   * Facturas de HOY cobradas en la caja seleccionada: el footer (cobrado,
-   * métodos y total en caja) refleja solo esa caja y cambia al cambiar de
-   * caja en el título. Las facturas antiguas sin caja registrada (`0`)
-   * solo calzan mientras la sede aún no resuelve cuál está en uso.
-   */
-  const effectiveRegisterId = cashState?.register.id ?? 0;
-  const registerInvoices = useMemo(
-    () =>
-      todayInvoices.filter(
-        (invoice) => (invoice.cashRegisterId ?? 0) === effectiveRegisterId,
-      ),
-    [todayInvoices, effectiveRegisterId],
   );
 
   /** Carga (o reemplaza) el ticket de la caja con los datos del pedido. */
@@ -507,7 +508,8 @@ export function POSPage() {
           footer={
             <CashierFooter
               pendingOrders={orders}
-              invoices={registerInvoices}
+              summary={cashState?.summary ?? null}
+              sessionInvoices={sessionInvoices}
             />
           }
           main={

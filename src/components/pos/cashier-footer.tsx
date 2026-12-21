@@ -2,13 +2,20 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatCurrency } from '@/utils';
-import type { ApiInvoice, InvoicePaymentMethod, Order } from '@/types';
+import type {
+  ApiInvoice,
+  CashSessionSummary,
+  InvoicePaymentMethod,
+  Order,
+} from '@/types';
 
 interface CashierFooterProps {
   /** Pedidos aún por cobrar (pendiente → entregado) de la sede. */
   pendingOrders: Order[];
-  /** Facturas de HOY: la página las recarga con cada cobro y con el socket. */
-  invoices: ApiInvoice[];
+  /** Resumen de la sesión abierta (ventas, gastos, esperado… por sesión). */
+  summary: CashSessionSummary | null;
+  /** Facturas cobradas en la sesión abierta (para desglose por método de pago). */
+  sessionInvoices: ApiInvoice[];
 }
 
 /** Etiquetas en español de `invoices.payment_method` (mismo mapeo del cobro). */
@@ -19,23 +26,33 @@ const METHOD_LABELS: Record<InvoicePaymentMethod, string> = {
 };
 
 /**
- * Footer de Caja: lo que falta por cobrar, lo cobrado hoy (desglosado por
- * método de pago) y el total en caja.
+ * Footer de Caja: lo que falta por cobrar, lo cobrado en la sesión abierta
+ * y el total en caja.
  *
- * Las facturas **canceladas** no cuentan (igual que en Facturación). El total
- * en caja suma lo facturado + propinas voluntarias: eso es lo que el cliente
- * dejó en la caja. Los pedidos por cobrar salen del listado activo de la
- * página (pending/preparing/ready/delivered).
+ * Todos los montos son de la **sesión actual** (`GET /cash-registers/current`),
+ * no del día calendario: si se cierra y vuelve a abrir la caja, el contador
+ * arranca desde cero. El total en caja usa el `expected` del backend
+ * (apertura + entradas − salidas), así que retiros y gastos sí se reflejan.
+ * Los pedidos por cobrar salen del listado activo de la página.
  *
  * En móvil la info completa no cabe sin tapar la lista: barra compacta con
  * "Por cobrar" + "Total en caja" y un botón que despliega el desglose. En
- * escritorio el desglose siempre está visible. El `pr-24` móvil deja libre
- * la esquina del FAB del carrito.
+ * escritorio el desglose siempre está visible.
  */
-export function CashierFooter({ pendingOrders, invoices }: CashierFooterProps) {
+export function CashierFooter({
+  pendingOrders,
+  summary,
+  sessionInvoices,
+}: CashierFooterProps) {
   const [open, setOpen] = useState(false);
 
-  const active = invoices.filter((invoice) => invoice.status !== 'cancelled');
+  const pendingTotal = pendingOrders.reduce((sum, order) => sum + order.total, 0);
+  const totalInCaja = summary?.expected ?? 0;
+
+  /** Facturas no canceladas de la sesión. */
+  const active = sessionInvoices.filter(
+    (invoice) => invoice.status !== 'cancelled',
+  );
 
   let paidTotal = 0;
   let tips = 0;
@@ -60,8 +77,6 @@ export function CashierFooter({ pendingOrders, invoices }: CashierFooterProps) {
     }
   }
 
-  const pendingTotal = pendingOrders.reduce((sum, order) => sum + order.total, 0);
-
   return (
     <div className="border-t bg-card py-2.5 pr-24 pl-4 lg:py-4 lg:pr-6 lg:pl-6">
       {/* Barra compacta (solo < lg): lo esencial + botón del desglose */}
@@ -80,7 +95,7 @@ export function CashierFooter({ pendingOrders, invoices }: CashierFooterProps) {
               Total en Caja
             </p>
             <p className="truncate text-base font-bold text-primary tabular-nums">
-              {formatCurrency(paidTotal + tips)}
+              {formatCurrency(totalInCaja)}
             </p>
           </div>
         </div>
@@ -118,7 +133,7 @@ export function CashierFooter({ pendingOrders, invoices }: CashierFooterProps) {
             </p>
           </div>
 
-          {/* Facturado hoy, sin canceladas */}
+          {/* Facturado en la sesión */}
           <div>
             <p className="text-[10px] font-medium uppercase text-muted-foreground lg:text-[11px]">
               Cobrado Hoy
@@ -146,7 +161,7 @@ export function CashierFooter({ pendingOrders, invoices }: CashierFooterProps) {
             </div>
           ))}
 
-          {/* Propinas voluntarias: fuera del total facturado, dentro de la caja */}
+          {/* Propinas voluntarias */}
           <div>
             <p className="text-[10px] font-medium uppercase text-muted-foreground lg:text-[11px]">
               Propinas
@@ -167,10 +182,10 @@ export function CashierFooter({ pendingOrders, invoices }: CashierFooterProps) {
             Total en Caja
           </p>
           <p className="text-xs text-muted-foreground">
-            {active.length} cobro{active.length === 1 ? '' : 's'} hoy
+            Sesión {summary ? 'abierta' : 'cerrada'}
           </p>
           <p className="text-xl font-bold text-primary tabular-nums">
-            {formatCurrency(paidTotal + tips)}
+            {formatCurrency(totalInCaja)}
           </p>
         </div>
       </div>
