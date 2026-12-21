@@ -1,3 +1,4 @@
+export { RestaurantLogo } from './restaurant-logo';
 export { AppHeader, GlobalHeader } from './app-header';
 export { NotificationBell } from './notification-bell';
 export { CategoryTabs } from './category-tabs';

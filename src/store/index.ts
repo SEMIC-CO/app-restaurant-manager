@@ -11,6 +11,11 @@ export {
 export { useThemeStore, readStoredTheme, type Theme } from './theme-store';
 export { useNotificationsStore } from './notifications-store';
 export {
+  useRestaurantStore,
+  type RestaurantState,
+  type RestaurantStatus,
+} from './restaurant-store';
+export {
   useAuthStore,
   hasSessionScope,
   readSessionScope,

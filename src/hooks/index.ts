@@ -4,6 +4,7 @@ export { useFloorTables } from './use-floor-tables';
 export { useToast, toast } from './use-toast';
 export { useSessionBootstrap } from './use-session-bootstrap';
 export { useNavigationBootstrap } from './use-navigation-bootstrap';
+export { useRestaurantBootstrap } from './use-restaurant-bootstrap';
 export { useOrderEvents } from './use-order-events';
 export { useOrderNotifications } from './use-order-notifications';
 export { useDashboard } from './use-dashboard';

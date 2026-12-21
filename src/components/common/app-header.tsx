@@ -7,6 +7,7 @@ import { useThemeStore, useUiStore, useAuthStore, clearSessionScope } from '@/st
 import { authService } from '@/services';
 import { useCurrentHeadquarter } from '@/hooks';
 import { NotificationBell } from './notification-bell';
+import { RestaurantLogo } from './restaurant-logo';
 
 const navLinks: Array<{ to: string; label: string }> = [];
 
@@ -68,10 +69,9 @@ export function AppHeader() {
                     <Menu className="h-5 w-5" />
                 </Button>
 
-                <img
-                    src="/favicon.svg"
-                    alt="RestoBar Manager"
-                    className="h-8 w-8 flex-shrink-0 rounded-lg"
+                <RestaurantLogo
+                    className="h-8 w-8"
+                    alt={headquarter?.name ?? 'RestoBar Manager'}
                 />
                 <span
                     className="hidden sm:block text-lg font-bold text-primary truncate"

@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { DashboardPage } from '@/features/dashboard';
 import { Toaster } from '@/components/ui';
 import { MobileSidebarDrawer, ProtectedRoute, PublicRoute } from '@/components/common';
-import { useSessionBootstrap, useNavigationBootstrap } from '@/hooks';
+import { useSessionBootstrap, useNavigationBootstrap, useRestaurantBootstrap } from '@/hooks';
 import { PWABadge } from './components/pwa/pwa-badge';
 
 const LoginPage = lazy(() =>
@@ -132,6 +132,7 @@ function RouteFallback() {
 function App() {
   useSessionBootstrap();
   useNavigationBootstrap();
+  useRestaurantBootstrap();
 
   return (
     <BrowserRouter>

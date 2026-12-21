@@ -31,6 +31,7 @@ import {
 } from '@/components/ui';
 import { compressImage, toast } from '@/hooks';
 import { locationService, restaurantService } from '@/services';
+import { useRestaurantStore } from '@/store';
 import { resolveStorageUrl } from '@/utils';
 import type {
   ApiResponse,
@@ -346,6 +347,7 @@ export function MyRestaurantPage() {
           return;
         }
         setView(created.data);
+        useRestaurantStore.getState().setRestaurant(created.data.restaurant);
       }
 
       let compressed: File;
@@ -365,6 +367,7 @@ export function MyRestaurantPage() {
       if ((resp.code === 200 || resp.code === 201) && resp.data) {
         setValue('logoUrl', saved, { shouldDirty: true });
         setView(resp.data);
+        useRestaurantStore.getState().setRestaurant(resp.data.restaurant);
         toast({
           title: 'Logo actualizado',
           description: 'La imagen se guardó con el resto de tus datos.',
@@ -423,6 +426,7 @@ export function MyRestaurantPage() {
       );
       if (saved.code === 200 && saved.data) {
         setView(saved.data);
+        useRestaurantStore.getState().setRestaurant(saved.data.restaurant);
         applyFormData(saved.data);
         toast({
           title: 'Restaurante guardado',
@@ -456,6 +460,7 @@ export function MyRestaurantPage() {
       const resp = await restaurantService.updateStatus(status);
       if (resp.code === 200 && resp.data) {
         setView(resp.data);
+        useRestaurantStore.getState().setRestaurant(resp.data.restaurant);
         toast({
           variant: status === 'active' ? 'success' : 'default',
           title:

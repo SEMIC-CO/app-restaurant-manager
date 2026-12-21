@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUiStore } from '@/store';
 import { AppNav } from './app-nav';
+import { RestaurantLogo } from './restaurant-logo';
 
 /**
  * Global mobile sidebar drawer (fixed full-screen layer).
@@ -61,11 +62,7 @@ export function MobileSidebarDrawer() {
           {/* Mobile header with close button */}
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <img
-                src="/favicon.svg"
-                alt="RestoBar Manager"
-                className="h-9 w-9 rounded-lg"
-              />
+              <RestaurantLogo className="h-9 w-9" />
               <span className="font-bold text-foreground">Menú</span>
             </div>
             <button
