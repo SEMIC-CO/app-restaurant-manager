@@ -1,6 +1,14 @@
 import { apiFetch } from './useFetch';
 import { buildQuery } from './query-utils';
-import type { ApiResponse, DashboardReport, FinancialReport, SalesReport } from '@/types';
+import type {
+  ApiResponse,
+  ConsumedItemsReport,
+  DashboardReport,
+  FinancialReport,
+  OrdersReport,
+  ProductsDailyReport,
+  SalesReport,
+} from '@/types';
 
 interface SalesReportParams {
   /** Fecha inicial `AAAA-MM-DD` (inclusive). */
@@ -8,6 +16,8 @@ interface SalesReportParams {
   /** Fecha final `AAAA-MM-DD` (inclusive). */
   dateTo?: string;
 }
+
+type DetailReportParams = SalesReportParams;
 
 /**
  * Servicio de reportes — espejo de ReportsController (`GET /reports/sales`
@@ -53,6 +63,54 @@ class ReportService {
   async getDashboard(date?: string): Promise<ApiResponse<DashboardReport>> {
     return apiFetch<ApiResponse<DashboardReport>>(
       `reports/dashboard${buildQuery({ date })}`,
+      { method: 'GET' },
+    );
+  }
+
+  /**
+   * Productos consumidos día a día: una fila por producto y día del rango
+   * (pedidos no cancelados), con totales del período.
+   */
+  async getProductsDailyReport(
+    params: DetailReportParams = {},
+  ): Promise<ApiResponse<ProductsDailyReport>> {
+    return apiFetch<ApiResponse<ProductsDailyReport>>(
+      `reports/products-daily${buildQuery({
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
+      })}`,
+      { method: 'GET' },
+    );
+  }
+
+  /**
+   * Pedidos del rango (incluidos cancelados): pedido, fecha/hora, mesa,
+   * cliente, valor, factura(s) generada(s) y caja.
+   */
+  async getOrdersReport(
+    params: DetailReportParams = {},
+  ): Promise<ApiResponse<OrdersReport>> {
+    return apiFetch<ApiResponse<OrdersReport>>(
+      `reports/orders${buildQuery({
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
+      })}`,
+      { method: 'GET' },
+    );
+  }
+
+  /**
+   * Platos consumidos del rango (pedidos no cancelados): una fila por
+   * renglón con fecha/hora, pedido, mesa, plato, cantidad, precio e importe.
+   */
+  async getConsumedItemsReport(
+    params: DetailReportParams = {},
+  ): Promise<ApiResponse<ConsumedItemsReport>> {
+    return apiFetch<ApiResponse<ConsumedItemsReport>>(
+      `reports/items${buildQuery({
+        dateFrom: params.dateFrom,
+        dateTo: params.dateTo,
+      })}`,
       { method: 'GET' },
     );
   }

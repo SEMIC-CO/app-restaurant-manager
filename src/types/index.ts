@@ -1177,6 +1177,102 @@ export interface SalesReport {
   categoryMix: ReportCategoryMix[];
 }
 
+// ─── Informes detallados (GET /reports/products-daily, /orders, /items) ──────
+
+/** Producto consumido en un día concreto del rango. */
+export interface ProductDailyRow {
+  /** Día `AAAA-MM-DD` (fecha del pedido). */
+  day: string;
+  productId: number;
+  name: string;
+  categoryName: string | null;
+  categoryColor: string | null;
+  /** Unidades consumidas en ese día. */
+  units: number;
+  /** Ingresos del producto ese día (Σ subtotales de línea). */
+  revenue: number;
+}
+
+/** Productos consumidos día a día del período (`GET /reports/products-daily`). */
+export interface ProductsDailyReport {
+  range: {
+    dateFrom: string | null;
+    dateTo: string | null;
+  };
+  rows: ProductDailyRow[];
+  totals: {
+    units: number;
+    revenue: number;
+  };
+}
+
+/** Pedido del informe de pedidos, con mesa, factura(s) generada(s) y caja. */
+export interface OrderReportRow {
+  id: number;
+  orderNumber: string;
+  orderDatetime: string;
+  /** Nombre de la mesa (`tables.name`) o el `table_number` legado. */
+  tableName: string | null;
+  customerName: string | null;
+  /** Estado crudo del pedido (`pending`, `preparing`, …). */
+  status: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  /** Número de platos (renglones) del pedido. */
+  itemCount: number;
+  /** Números de factura generados (cuentas separadas incluidas). */
+  invoices: string[];
+  /** Métodos de pago de las facturas (o el del pedido sin factura). */
+  paymentMethods: string[];
+  /** Nombre de la caja en la que se cobró. */
+  cashRegisterName: string | null;
+}
+
+/** Informe de pedidos del período (`GET /reports/orders`). */
+export interface OrdersReport {
+  range: {
+    dateFrom: string | null;
+    dateTo: string | null;
+  };
+  rows: OrderReportRow[];
+  totals: {
+    /** Pedidos del rango (incluidos cancelados). */
+    orders: number;
+    cancelled: number;
+    /** Suma de `total` de los pedidos no cancelados. */
+    total: number;
+  };
+}
+
+/** Plato consumido dentro de un pedido. */
+export interface ConsumedItemRow {
+  orderId: number;
+  orderNumber: string;
+  orderDatetime: string;
+  tableName: string | null;
+  productName: string;
+  categoryName: string | null;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+/** Platos consumidos del período (`GET /reports/items`). */
+export interface ConsumedItemsReport {
+  range: {
+    dateFrom: string | null;
+    dateTo: string | null;
+  };
+  rows: ConsumedItemRow[];
+  totals: {
+    /** Unidades consumidas (Σ cantidades). */
+    units: number;
+    /** Importe de las líneas (Σ subtotales). */
+    amount: number;
+  };
+}
+
 // ─── Dashboard (GET /reports/dashboard) ──────────────────────────────────────
 
 /** Métricas de un día: pedidos **no cancelados** de la sede. */

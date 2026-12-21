@@ -7,6 +7,9 @@ import {
   SalesMixChart,
   ProductTable,
   FinancialReportSection,
+  ProductsDailyReportSection,
+  OrdersReportSection,
+  ConsumedItemsReportSection,
 } from "@/components/analytics";
 import { Button, Input, Label } from "@/components/ui";
 import { ConfigLayout } from "@/app/layout";
@@ -19,12 +22,29 @@ import type { ApiResponse, SalesReport } from "@/types";
 type PeriodId = "today" | "week" | "month" | "custom";
 
 /** Secciones de `/reportes`: cada una carga sus datos solo al entrar. */
-type ReportSectionId = "productos" | "financiero";
+type ReportSectionId =
+  | "productos"
+  | "productos-diario"
+  | "pedidos"
+  | "platos"
+  | "financiero";
 
 const reportSections = [
   { id: "productos", label: "Análisis de Productos" },
+  { id: "productos-diario", label: "Productos por Día" },
+  { id: "pedidos", label: "Pedidos" },
+  { id: "platos", label: "Platos Consumidos" },
   { id: "financiero", label: "Reporte Financiero" },
 ];
+
+/** Subtítulo de la página según la sección activa. */
+const SECTION_DESCRIPTIONS: Record<ReportSectionId, string> = {
+  productos: "Desempeño del menú e inventario en tiempo real",
+  "productos-diario": "Productos consumidos día a día con totales del período",
+  pedidos: "Pedidos del período con mesa, factura generada y caja",
+  platos: "Platos consumidos por pedido, con mesa e importes",
+  financiero: "Ingresos, egresos y rentabilidad de la sede",
+};
 
 const timeFilters = [
   { id: "today", label: "Hoy" },
@@ -256,9 +276,7 @@ export function AnalyticsPage() {
             <div>
               <h1 className="text-2xl font-semibold tracking-tight">Reportes</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                {activeSection === "productos"
-                  ? "Desempeño del menú e inventario en tiempo real"
-                  : "Ingresos, egresos y rentabilidad de la sede"}
+                {SECTION_DESCRIPTIONS[activeSection]}
               </p>
             </div>
             {activeSection === "productos" && (
@@ -285,6 +303,12 @@ export function AnalyticsPage() {
 
           {activeSection === "financiero" ? (
             <FinancialReportSection />
+          ) : activeSection === "productos-diario" ? (
+            <ProductsDailyReportSection />
+          ) : activeSection === "pedidos" ? (
+            <OrdersReportSection />
+          ) : activeSection === "platos" ? (
+            <ConsumedItemsReportSection />
           ) : (
             <>
               {/* Time filters */}

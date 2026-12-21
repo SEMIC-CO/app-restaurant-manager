@@ -213,5 +213,17 @@ input[type="date"]:focus-visible::-webkit-calendar-picker-indicator {
   .cuadre-receipt * {
     color: #000 !important;
   }
+
+  /* Informes detallados: hoja A4 con nombre propio para que el PDF salga
+     ancho de carta. Si el navegador no soporta páginas con nombre, cae al
+     tamaño por defecto (mismo comportamiento que antes). */
+  @page report-sheet {
+    size: A4;
+    margin: 12mm;
+  }
+
+  .report-print {
+    page: report-sheet;
+  }
 }
 
