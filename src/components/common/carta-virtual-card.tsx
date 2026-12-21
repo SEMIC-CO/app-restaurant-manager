@@ -22,8 +22,8 @@ import { toast } from '@/hooks';
 import type { RestaurantStatus } from '@/types';
 
 interface CartaVirtualCardProps {
-  /** URL pública de la carta digital de la sede (la arma el backend). */
-  cartaUrl: string;
+  /** URL pública de la carta digital de la sede; `null` si aún no se ha publicado. */
+  cartaUrl?: string | null;
   /** Estado actual de la carta (`draft` no publica; solo `active` sirve). */
   status: RestaurantStatus;
   /**
@@ -64,6 +64,7 @@ export function CartaVirtualCard({
     null,
   );
   const isActive = status === 'active';
+  const hasUrl = Boolean(cartaUrl);
 
   React.useEffect(() => {
     return () => {
@@ -72,6 +73,7 @@ export function CartaVirtualCard({
   }, []);
 
   const handleCopy = async () => {
+    if (!hasUrl || !cartaUrl) return;
     try {
       await navigator.clipboard.writeText(cartaUrl);
       setCopied(true);
@@ -99,6 +101,43 @@ export function CartaVirtualCard({
       setChanging(false);
     }
   };
+
+  /** Cuando aún no se ha publicado la carta: solo se muestra el botón de activar. */
+  if (!hasUrl) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Globe className="h-5 w-5" />
+            Carta digital
+          </CardTitle>
+        </CardHeader>
+        <CardDescription>
+          Tu carta todavía no está publicada. Actívala para generar el enlace
+          público y el QR que tus comensales pueden escanear.
+        </CardDescription>
+        <CardContent>
+          <Button
+            type="button"
+            size="sm"
+            variant="default"
+            className="w-full gap-2"
+            disabled={changing}
+            onClick={() => void handleToggleStatus()}
+          >
+            {changing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Globe className="h-4 w-4" />
+            )}
+            {changing ? 'Activando…' : 'Activar carta digital'}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const url = cartaUrl ?? '';
 
   return (
     <Card>
@@ -146,7 +185,7 @@ export function CartaVirtualCard({
           {/* Fondo blanco fijo: los lectores de QR necesitan contraste. */}
           <div className="flex shrink-0 items-center justify-center rounded-lg border bg-white p-3">
             <QRCodeSVG
-              value={cartaUrl}
+              value={url}
               size={144}
               marginSize={0}
               bgColor="#ffffff"
@@ -159,12 +198,12 @@ export function CartaVirtualCard({
             <div className="space-y-1">
               <p className="text-sm font-medium">Enlace de tu carta</p>
               <p className="break-all rounded-md border bg-muted px-3 py-2 font-mono text-xs text-muted-foreground">
-                {cartaUrl}
+                {url}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button asChild className="gap-2">
-                <a href={cartaUrl} target="_blank" rel="noreferrer">
+                <a href={url} target="_blank" rel="noreferrer">
                   <ExternalLink className="h-4 w-4" />
                   Abrir carta
                 </a>

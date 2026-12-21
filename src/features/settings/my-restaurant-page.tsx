@@ -811,9 +811,9 @@ export function MyRestaurantPage() {
             </form>
           )}
 
-          {view && view.cartaUrl && view.restaurant && (
+          {view && view.restaurant && (
             <CartaVirtualCard
-              cartaUrl={view.cartaUrl}
+              cartaUrl={view.cartaUrl ?? undefined}
               status={view.restaurant.status}
               onStatusChange={handleStatusChange}
             />
