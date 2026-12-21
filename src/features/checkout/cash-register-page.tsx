@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Banknote, ArrowLeft, LockOpen, Lock, Printer } from 'lucide-react';
+import { Banknote, ArrowLeft, LockOpen, Lock, Printer, CreditCard } from 'lucide-react';
 import { ConfigLayout } from '@/app/layout';
 import { ConfigSidebar } from '@/components/common';
 import {
@@ -27,13 +27,14 @@ import {
   SelectValue,
 } from '@/components/ui';
 import { toast } from '@/hooks';
-import { cashRegisterService } from '@/services';
+import { cashRegisterService, invoiceService } from '@/services';
 import { useCashRegisterUiStore } from '@/store';
-import { formatCurrency, formatOrderNumber } from '@/utils';
+import { formatCurrency, formatOrderNumber, toISODate } from '@/utils';
 import type {
   ApiCashMovement,
   ApiCashRegister,
   ApiCashSession,
+  ApiInvoice,
   ApiResponse,
   CashMovementType,
   CashRegisterCurrentState,
@@ -117,6 +118,10 @@ export function CashRegisterPage() {
   const [mine, setMine] = React.useState<ApiCashRegister[]>([]);
   const [movements, setMovements] = React.useState<ApiCashMovement[]>([]);
   const [history, setHistory] = React.useState<ApiCashSession[]>([]);
+  /** Pagos digitales (Tarjeta / QR) de la sesión abierta: solo informativo. */
+  const [digitalPayments, setDigitalPayments] = React.useState<ApiInvoice[]>([]);
+  /** Vista del listado de pagos digitales: normal o detallado. */
+  const [digitalListMode, setDigitalListMode] = React.useState<'normal' | 'detailed'>('normal');
   const [loading, setLoading] = React.useState(true);
 
   /** Selección compartida con la vista de Caja (header). */
@@ -151,6 +156,63 @@ export function CashRegisterPage() {
   const register = state?.register ?? null;
   const activeSession = state?.activeSession ?? null;
   const summary = state?.summary ?? null;
+
+  /** Totales informativos de pagos digitales de la sesión. */
+  const cardTotal = React.useMemo(
+    () =>
+      digitalPayments
+        .filter((invoice) => invoice.paymentMethod === 'Card')
+        .reduce((sum, invoice) => sum + Number(invoice.total), 0),
+    [digitalPayments],
+  );
+  const qrTotal = React.useMemo(
+    () =>
+      digitalPayments
+        .filter((invoice) => invoice.paymentMethod === 'Transfer')
+        .reduce((sum, invoice) => sum + Number(invoice.total), 0),
+    [digitalPayments],
+  );
+
+  /** Pagos digitales (Tarjeta / QR) de la sesión: solo informativo, no afecta el cuadre. */
+  React.useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!activeSession || !register) {
+        setDigitalPayments([]);
+        return;
+      }
+      try {
+        const openedAt = new Date(activeSession.openedAt);
+        const dateFrom = openedAt.toISOString().slice(0, 10);
+        const dateTo = activeSession.closedAt
+          ? new Date(activeSession.closedAt).toISOString().slice(0, 10)
+          : toISODate();
+        const resp = await invoiceService.list({
+          dateFrom,
+          dateTo,
+          limit: 100,
+        });
+        if (!active) return;
+        if (resp.code === 200) {
+          const registerId = register.id;
+          setDigitalPayments(
+            resp.data.items.filter(
+              (invoice) =>
+                (invoice.cashRegisterId ?? 0) === registerId &&
+                invoice.status !== 'cancelled' &&
+                (invoice.paymentMethod === 'Card' ||
+                  invoice.paymentMethod === 'Transfer'),
+            ),
+          );
+        }
+      } catch {
+        // Sin red se conserva el último estado.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [activeSession, register]);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -266,6 +328,101 @@ export function CashRegisterPage() {
       details: listMode === 'detailed' ? details : new Map(),
       generatedAt: new Date().toISOString(),
     });
+  };
+
+  /** Imprime solo la sección de Ingresos Digitales. */
+  const handlePrintDigital = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+    const mode = digitalListMode;
+    const itemsHtml = digitalPayments
+      .map((invoice) => {
+        const isCard = invoice.paymentMethod === 'Card';
+        const detailRows =
+          mode === 'detailed' && invoice.items && invoice.items.length > 0
+            ? `<ul style="margin:4px 0 0 18px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px;">
+                ${invoice.items
+                  .map(
+                    (item) => `<li style="font-size:12px;border:1px solid #e5e7eb;border-radius:4px;padding:4px 8px;background:#fff;">
+                      ${item.quantity} × ${escapeHtml(item.productName)} – ${formatCurrency(item.subtotal)}
+                    </li>`
+                  )
+                  .join('')}
+              </ul>`
+            : '';
+        return `<li style="padding:8px 0;border-bottom:1px solid #e5e7eb;display:flex;justify-content:between;align-items:center;font-size:13px;">
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;text-transform:uppercase;color:#6b7280;margin-bottom:2px;">
+              <span style="border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:3px;padding:1px 6px;font-size:10px;font-weight:700;">
+                ${isCard ? 'Tarjeta' : 'QR'}
+              </span>
+              Factura ${escapeHtml(invoice.invoiceNumber ?? '')}${
+          invoice.customerName ? ` · ${escapeHtml(invoice.customerName)}` : ''
+        }
+            </div>
+            <div style="font-size:11px;color:#6b7280;">
+              ${invoice.invoiceDatetime ? new Date(invoice.invoiceDatetime).toLocaleString('es-ES') : ''}
+              · Ref. #${invoice.id}
+            </div>
+            ${detailRows}
+          </div>
+          <div style="font-size:13px;font-weight:700;color:#047857;min-width:90px;text-align:right;">
+            + ${formatCurrency(Number(invoice.total))}
+          </div>
+        </li>`;
+      })
+      .join('');
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Ingresos Digitales - Cuadre de Caja</title>
+          <style>
+            body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; color: #111827; }
+            h2 { font-size: 16px; margin: 0 0 4px 0; display:flex;align-items:center;gap:8px; }
+            p.sub { font-size: 12px; color: #6b7280; margin: 0 0 12px 0; }
+            table { width: 100%; border-collapse: collapse; font-size: 13px; }
+            th { text-align: left; font-size: 11px; text-transform: uppercase; color: #6b7280; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+            td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
+            .total-row { font-weight: 700; color: #047857; }
+            .badge { border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+            .items { margin: 4px 0 0 20px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+            .items li { font-size: 11px; border: 1px solid #e5e7eb; border-radius: 4px; padding: 2px 6px; background: #fff; }
+            .no-data { text-align: center; color: #6b7280; padding: 20px; }
+            @media print { button { display: none; } }
+          </style>
+        </head>
+        <body>
+          <h2>💳 Ingresos Digitales</h2>
+          <p class="sub">Pagos por Tarjeta y QR de la sesión. Informativo: no afecta el cuadre de caja.</p>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:50%;">Método / Factura</th>
+                <th style="width:25%;">Fecha · Ref.</th>
+                <th style="text-align:right;">Monto</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${digitalPayments.length === 0 ? `<tr><td colspan="3" class="no-data">Aún no hay pagos digitales en esta sesión.</td></tr>` : itemsHtml}
+              <tr class="total-row">
+                <td>Total digital</td>
+                <td></td>
+                <td style="text-align:right;">+ ${formatCurrency(cardTotal + qrTotal)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <button onclick="window.print()">Imprimir</button>
+          <script>window.print(); setTimeout(() => window.close(), 1000);</script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const escapeHtml = (text: string) => {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
   };
 
   /** Abrir caja con el monto inicial tecleado. */
@@ -591,6 +748,40 @@ export function CashRegisterPage() {
                 />
               </div>
 
+              {/* ── Pagos digitales (informativo, no afecta el cuadre) ── */}
+              <div className="rounded-lg border bg-card p-4 mt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 mb-3">
+                  <div>
+                    <h2 className="font-semibold flex items-center gap-1.5">
+                      <CreditCard className="h-4 w-4" /> Pagos Digitales
+                    </h2>
+                    <p className="text-xs text-muted-foreground">
+                      Informativo: tarjeta y QR de la sesión. No afecta el
+                      cuadre de caja (solo efectivo).
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <SummaryTile label="Tarjeta" amount={cardTotal} />
+                  <SummaryTile label="QR" amount={qrTotal} />
+                  <SummaryTile
+                    label="Total digital"
+                    amount={cardTotal + qrTotal}
+                    highlight
+                  />
+                  <div>
+                    <p className="text-xs font-medium uppercase text-muted-foreground">
+                      Cobros digitales
+                    </p>
+                    <p className="text-sm font-bold tabular-nums text-foreground">
+                      {digitalPayments.length} cobro{
+                        digitalPayments.length === 1 ? '' : 's'
+                      }
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {/* Movimientos de la sesión + filtro Normal/Detallado */}
               <div className="rounded-lg border bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
@@ -695,6 +886,112 @@ export function CashRegisterPage() {
                               )}
                             </div>
                           )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {/* ── Ingresos Digitales: pagos por Tarjeta / QR de la sesión ── */}
+              <div className="rounded-lg border bg-card mt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+                  <div className="min-w-0">
+                    <h2 className="font-semibold">Ingresos Digitales</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Pagos por Tarjeta y QR registrados en esta sesión.
+                      Informativo: no afecta el cuadre de caja.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    <button
+                      type="button"
+                      onClick={() => setDigitalListMode('normal')}
+                      aria-pressed={digitalListMode === 'normal'}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                        digitalListMode === 'normal'
+                          ? 'bg-background text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Normal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDigitalListMode('detailed')}
+                      aria-pressed={digitalListMode === 'detailed'}
+                      className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                        digitalListMode === 'detailed'
+                          ? 'bg-background text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      Detallado
+                    </button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={handlePrintDigital}
+                    >
+                      <Printer className="h-4 w-4" />
+                      Imprimir
+                    </Button>
+                  </div>
+                </div>
+                {digitalPayments.length === 0 ? (
+                  <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    Aún no hay pagos digitales en esta sesión.
+                  </p>
+                ) : (
+                  <ul className="divide-y">
+                    {digitalPayments.map((invoice) => {
+                      const isCard = invoice.paymentMethod === 'Card';
+                      return (
+                        <li key={invoice.id} className="px-4 py-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge
+                                  variant="outline"
+                                  className="px-2 py-0.5 text-[10px] uppercase border-blue-500/30 bg-blue-50/10 text-blue-700 dark:text-blue-400"
+                                >
+                                  {isCard ? 'Tarjeta' : 'QR'}
+                                </Badge>
+                                <span className="truncate text-sm">
+                                  Factura {invoice.invoiceNumber}{invoice.customerName ? ` · ${invoice.customerName}` : ''}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {invoice.invoiceDatetime
+                                  ? fmtDateTime(invoice.invoiceDatetime)
+                                  : ''}
+                                · Ref. #{invoice.id}
+                              </p>
+                              {digitalListMode === 'detailed' && invoice.items && invoice.items.length > 0 && (
+                                <div className="mt-2 ml-1 border-l-2 border-muted pl-3 space-y-1">
+                                  {invoice.items.map((item, index) => (
+                                    <div
+                                      key={index}
+                                      className="flex items-center justify-between gap-3 text-xs"
+                                    >
+                                      <span className="min-w-0 truncate text-muted-foreground">
+                                        {item.quantity} × {item.productName}
+                                      </span>
+                                      <span className="shrink-0 tabular-nums text-foreground">
+                                        {formatCurrency(item.subtotal)}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            <span
+                              className="shrink-0 font-semibold tabular-nums text-green-600"
+                            >
+                              + {formatCurrency(Number(invoice.total))}
+                            </span>
+                          </div>
                         </li>
                       );
                     })}
