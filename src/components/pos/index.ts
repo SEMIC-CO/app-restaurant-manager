@@ -11,6 +11,12 @@ export { CashierFilters, type CashierView } from './cashier-filters';
 export { CashRegisterTitle } from './cash-register-title';
 export { ChargeDialog } from './charge-dialog';
 export {
+  ChargeReceiptTicket,
+  type ChargeReceiptData,
+  type ChargeReceiptItem,
+  type ReceiptPaperWidth,
+} from './charge-receipt-ticket';
+export {
   ORDER_TYPE_LABELS,
   ORDER_TYPE_OPTIONS,
   ORDER_STATUS_LABELS,

@@ -80,7 +80,7 @@ export function ProductCard({ product, onAddToCart, dense }: ProductCardProps) {
               dense && 'text-xl',
             )}
           >
-            🥟
+            🍲
           </div>
         )}
       </div>

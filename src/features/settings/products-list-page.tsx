@@ -6,7 +6,20 @@ import {
   RecipeFormDialog,
   type RecipeFormSubmit,
 } from '@/components/common';
-import { Card, CardContent, Button, Input, Badge, Switch } from '@/components/ui';
+import {
+  Card,
+  CardContent,
+  Button,
+  Input,
+  Badge,
+  Switch,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui';
 import { toast } from '@/hooks';
 import {
   categoryService,
@@ -36,6 +49,7 @@ import {
 } from 'lucide-react';
 
 const PRODUCTS_PAGE_SIZE = 10;
+const ALL_CATEGORIES = 'todas';
 
 function apiErrorMessage(resp: ApiResponse<unknown>, fallback: string) {
   const data: unknown = resp.data;
@@ -52,6 +66,7 @@ export function ProductsListPage() {
   const [loading, setLoading] = React.useState(true);
   const [categories, setCategories] = React.useState<ApiCategory[]>([]);
   const [searchQuery, setSearchQuery] = React.useState('');
+  const [categoryFilter, setCategoryFilter] = React.useState(ALL_CATEGORIES);
   const isFirstSearchRender = React.useRef(true);
 
   // ── Receta por plato ──────────────────────────────────────────────────────
@@ -75,13 +90,17 @@ export function ProductsListPage() {
     categories.find((category) => category.id === categoryId)?.name ?? '—';
 
   const load = React.useCallback(
-    async (targetPage: number, term: string) => {
+    async (targetPage: number, term: string, selectedCategory: string) => {
       setLoading(true);
       try {
         const resp = await productService.list({
           page: targetPage,
           limit: PRODUCTS_PAGE_SIZE,
           search: term.trim() || undefined,
+          categoryId:
+            selectedCategory === ALL_CATEGORIES
+              ? undefined
+              : Number(selectedCategory),
         });
         if (resp.code !== 200) {
           toast({
@@ -125,7 +144,7 @@ export function ProductsListPage() {
   }, []);
 
   React.useEffect(() => {
-    void load(1, '');
+    void load(1, '', ALL_CATEGORIES);
   }, [load]);
 
   // Catálogo de inventario para el selector de ingredientes (una vez)
@@ -148,7 +167,7 @@ export function ProductsListPage() {
     })();
   }, []);
 
-  // Búsqueda con debounce — siempre desde la página 1
+  // Búsqueda y filtro por categoría con debounce — siempre desde la página 1
   React.useEffect(() => {
     if (isFirstSearchRender.current) {
       isFirstSearchRender.current = false;
@@ -156,17 +175,17 @@ export function ProductsListPage() {
     }
     const timer = setTimeout(() => {
       setPage(1);
-      void load(1, searchQuery);
+      void load(1, searchQuery, categoryFilter);
     }, 400);
     return () => clearTimeout(timer);
-  }, [searchQuery, load]);
+  }, [searchQuery, categoryFilter, load]);
 
   const goToPage = (targetPage: number) => {
     setPage(targetPage);
-    void load(targetPage, searchQuery);
+    void load(targetPage, searchQuery, categoryFilter);
   };
 
-  const refreshCurrentPage = () => load(page, searchQuery);
+  const refreshCurrentPage = () => load(page, searchQuery, categoryFilter);
 
   // Editar: abre el MISMO formulario de creación en modo edición
   const handleEditProduct = (product: ApiProduct) => {
@@ -342,15 +361,45 @@ export function ProductsListPage() {
               </Button>
             </div>
 
-            {/* Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Buscar por nombre..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
+            {/* Search & Category Filter */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar por nombre..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Label
+                  htmlFor="product-category-filter"
+                  className="text-sm text-muted-foreground"
+                >
+                  Categoría
+                </Label>
+                <Select
+                  value={categoryFilter}
+                  onValueChange={setCategoryFilter}
+                >
+                  <SelectTrigger
+                    id="product-category-filter"
+                    className="w-full sm:w-[220px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_CATEGORIES}>Todas</SelectItem>
+                    {categories.map((category) => (
+                      <SelectItem key={category.id} value={String(category.id)}>
+                        {category.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 
@@ -417,7 +466,7 @@ export function ProductsListPage() {
                                 />
                               ) : (
                                 <div className="flex h-10 w-10 items-center justify-center rounded bg-muted text-lg">
-                                  🥟
+                                  🍲
                                 </div>
                               )}
                               <span className="font-medium">{product.name}</span>

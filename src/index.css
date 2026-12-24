@@ -225,5 +225,54 @@ input[type="date"]:focus-visible::-webkit-calendar-picker-indicator {
   .report-print {
     page: report-sheet;
   }
+
+  /* Ticket térmico de cobro en Caja (80 mm por defecto / 58 mm opcional).
+     Oculta la app y portales de Radix para imprimir únicamente la tirilla
+     vertical de forma continua sin cortes de modal ni fondos oscuros. */
+  @page receipt-58 {
+    size: 58mm auto;
+    margin: 2mm;
+  }
+
+  body.printing-charge-receipt {
+    background: #fff !important;
+  }
+
+  body.printing-charge-receipt #root,
+  body.printing-charge-receipt [data-radix-portal],
+  body.printing-charge-receipt [role="dialog"]:not(.charge-receipt-overlay),
+  body.printing-charge-receipt [aria-label*="Notifications"] {
+    display: none !important;
+  }
+
+  body.printing-charge-receipt .charge-receipt-overlay {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    overflow: visible !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+
+  body.printing-charge-receipt .charge-receipt {
+    max-width: none !important;
+    width: 100% !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000 !important;
+    background: #fff !important;
+  }
+
+  body.printing-charge-receipt .charge-receipt[data-width="58"] {
+    page: receipt-58;
+  }
+
+  body.printing-charge-receipt .charge-receipt * {
+    color: #000 !important;
+  }
 }
 

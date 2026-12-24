@@ -10,12 +10,20 @@ import {
   CashierFooter,
   CashRegisterTitle,
   ChargeDialog,
+  ChargeReceiptTicket,
   OrderCard,
   OrderTicket,
   TablesGrid,
   type CashierView,
+  type ChargeReceiptData,
 } from "@/components/pos";
-import { toast, useFloorTables, useMediaQuery, useOrderEvents } from "@/hooks";
+import {
+  toast,
+  useCurrentHeadquarter,
+  useFloorTables,
+  useMediaQuery,
+  useOrderEvents,
+} from "@/hooks";
 import {
   cashRegisterService,
   invoiceService,
@@ -26,7 +34,13 @@ import {
   type CustomerDisplayPhase,
   type CustomerDisplaySnapshot,
 } from "@/services";
-import { useAuthStore, useCartStore, useCashRegisterUiStore, useNavigationStore } from "@/store";
+import {
+  useAuthStore,
+  useCartStore,
+  useCashRegisterUiStore,
+  useNavigationStore,
+  useRestaurantStore,
+} from "@/store";
 import { formatOrderNumber, mapApiOrder, toISODate } from "@/utils";
 import type {
   ApiCashRegister,
@@ -97,6 +111,10 @@ export function POSPage() {
   const [selectedTable, setSelectedTable] = useState<FloorTable | null>(null);
   /** Formulario de cobro (Cobrar → datos del cliente, efectivo y factura). */
   const [chargeOpen, setChargeOpen] = useState(false);
+  /** Vista previa imprimible abierta directo desde el ícono de imprimir del ticket. */
+  const [receiptData, setReceiptData] = useState<ChargeReceiptData | null>(null);
+  const headquarter = useCurrentHeadquarter();
+  const restaurant = useRestaurantStore((state) => state.restaurant);
   /** En pantallas < lg el ticket se abre como drawer desde el FAB. */
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [ticketOpen, setTicketOpen] = useState(false);
@@ -478,12 +496,97 @@ export function POSPage() {
   // El MISMO ticket se usa en el panel fijo de escritorio y en el drawer
   // móvil: todo su estado vive en `useCartStore`, así que duplicarlo en el
   // DOM no genera conflictos.
+  const handlePrintTicket = useCallback(async () => {
+    const cart = useCartStore.getState();
+    if (cart.items.length === 0) return;
+
+    const round2 = (value: number) =>
+      Math.round((value + Number.EPSILON) * 100) / 100;
+    const isLoaded = selectedOrder !== null && cart.loadedOrder !== null;
+    const subtotal = round2(cart.getSubtotal());
+    const discount = isLoaded ? round2(cart.getDiscount()) : 0;
+    const tax = isLoaded ? 0 : round2(cart.getTax());
+
+    let previouslyPaid = 0;
+    if (isLoaded && selectedOrder) {
+      try {
+        const resp = await invoiceService.listByOrder(Number(selectedOrder.id));
+        if (resp.code === 200 && Array.isArray(resp.data)) {
+          previouslyPaid = round2(
+            resp.data
+              .filter((invoice) => invoice.status !== "cancelled")
+              .reduce((sum, invoice) => sum + Number(invoice.total), 0),
+          );
+        }
+      } catch {
+        // Sin facturas cargadas se muestra el total completo del pedido.
+      }
+    }
+
+    const orderTotal = isLoaded
+      ? round2(subtotal - discount)
+      : round2(subtotal + tax);
+    const invoiceTotal =
+      previouslyPaid > 0
+        ? round2(Math.max(0, orderTotal - previouslyPaid))
+        : orderTotal;
+    const tip = cart.useCustomTip || !isLoaded
+      ? round2(cart.getTip())
+      : round2(invoiceTotal * cart.tipRate);
+    const total = round2(invoiceTotal + tip);
+    const receivedRaw = cart.amountReceived.trim();
+    const receivedValue = receivedRaw !== "" ? Number.parseFloat(receivedRaw) || 0 : null;
+    const tipLabel = cart.useCustomTip
+      ? "Propina voluntaria"
+      : cart.tipRate > 0
+        ? `Propina voluntaria (${Math.round(cart.tipRate * 100)}%)`
+        : "Propina voluntaria";
+
+    setReceiptData({
+      restaurantName: headquarter?.name ?? null,
+      address: headquarter?.address ?? null,
+      phone: restaurant?.phone ?? restaurant?.whatsapp ?? null,
+      tipNotice: restaurant?.tipNotice ?? null,
+      orderNumber: selectedOrder
+        ? formatOrderNumber(selectedOrder.orderNumber)
+        : undefined,
+      tableName: selectedTable?.name ?? cart.table?.name ?? null,
+      customerName:
+        cart.customerName.trim() || selectedOrder?.customerName?.trim() || null,
+      customerIdentification: null,
+      splitLabel: null,
+      itemsHeading: "Productos a pagar",
+      items: cart.items.map((item) => ({
+        name: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        subtotal: round2(item.subtotal),
+      })),
+      subtotal,
+      discount,
+      discountLabel: "Descuento",
+      tax,
+      chargeAmount: null,
+      invoiceTotal,
+      tip,
+      tipLabel,
+      total,
+      paymentMethod: null,
+      amountReceived: receivedValue,
+      change: receivedValue !== null ? round2(receivedValue - total) : null,
+      previouslyPaid,
+      pendingAfter: 0,
+      printedAt: new Date().toISOString(),
+    });
+  }, [selectedOrder, selectedTable, headquarter, restaurant]);
+
   const ticketNode = (
     <OrderTicket
       orderNumber={
         selectedOrder ? formatOrderNumber(selectedOrder.orderNumber) : "Ticket nuevo"
       }
       table={selectedTable}
+      onPrint={loadedOrder || cartItems.length > 0 ? () => void handlePrintTicket() : undefined}
       onClearTicket={loadedOrder ? handleClearTicket : undefined}
       onCharge={handleCharge}
       chargeDisabled={registerClosed}
@@ -610,6 +713,14 @@ export function POSPage() {
           cashRegisterId={cashState?.register.id}
           onSaved={handleFacturado}
         />
+
+        {/* Vista previa imprimible (misma tirilla térmica que en Cobrar) */}
+        {receiptData && (
+          <ChargeReceiptTicket
+            data={receiptData}
+            onClose={() => setReceiptData(null)}
+          />
+        )}
       </div>
     </div>
   );

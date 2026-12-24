@@ -1,4 +1,4 @@
-import { Banknote, CreditCard, QrCode, Users, X, BedDouble as BedDoubleIcon } from 'lucide-react';
+import { Banknote, CreditCard, Printer, QrCode, Users, X, BedDouble as BedDoubleIcon } from 'lucide-react';
 import { Button, ScrollArea, Badge, Label, MoneyInput } from '@/components/ui';
 import { OrderItemRow } from './order-item-row';
 import { formatCurrency } from '@/utils';
@@ -23,6 +23,8 @@ interface OrderTicketProps {
    * en la cabecera cuando el ticket contiene un pedido cargado desde la caja.
    */
   onClearTicket?: () => void;
+  /** Abre la misma vista previa imprimible del diálogo de cobro. */
+  onPrint?: () => void;
 }
 
 const paymentMethods: { method: PaymentMethod; label: string; icon: React.ReactNode }[] = [
@@ -58,6 +60,7 @@ export function OrderTicket({
   chargeDisabled = false,
   onClearTable,
   onClearTicket,
+  onPrint,
 }: OrderTicketProps) {
   const {
     items,
@@ -139,6 +142,18 @@ export function OrderTicket({
           </p>
         </div>
         <div className="flex items-center gap-1">
+          {onPrint && !isEmpty && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onPrint}
+              type="button"
+              aria-label="Imprimir ticket"
+              title="Imprimir ticket"
+            >
+              <Printer className="h-4 w-4" />
+            </Button>
+          )}
           {onClearTicket && isLoadedOrder && (
             <Button
               variant="ghost"

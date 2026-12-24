@@ -16,10 +16,15 @@ import {
   Label,
   MoneyInput,
 } from '@/components/ui';
-import { toast } from '@/hooks';
+import { toast, useCurrentHeadquarter } from '@/hooks';
 import { invoiceService, orderService } from '@/services';
-import { useCartStore } from '@/store';
+import { useCartStore, useRestaurantStore } from '@/store';
 import { formatCurrency } from '@/utils';
+import {
+  ChargeReceiptTicket,
+  type ChargeReceiptData,
+  type ChargeReceiptItem,
+} from './charge-receipt-ticket';
 import type {
   ApiInvoice,
   ApiResponse,
@@ -129,6 +134,13 @@ export function ChargeDialog({
   onSaved,
 }: ChargeDialogProps) {
   const [saving, setSaving] = React.useState(false);
+  /** Vista previa imprimible (tirilla térmica 80 mm / 58 mm). */
+  const [receiptData, setReceiptData] = React.useState<ChargeReceiptData | null>(
+    null,
+  );
+  const savedFormRef = React.useRef<ChargeFormData | null>(null);
+  const headquarter = useCurrentHeadquarter();
+  const restaurant = useRestaurantStore((state) => state.restaurant);
   /** Facturas ya emitidas contra este pedido (cuentas separadas). */
   const [payments, setPayments] = React.useState<ApiInvoice[]>([]);
   const [mode, setMode] = React.useState<SplitMode>('platos');
@@ -141,7 +153,10 @@ export function ChargeDialog({
   const {
     items,
     loadedOrder,
+    table,
+    customerName: cartCustomerName,
     getSubtotal,
+    getTax,
     getDiscount,
     getTip,
     getTotal,
@@ -277,6 +292,8 @@ export function ChargeDialog({
   React.useEffect(() => {
     if (!open) {
       reset({ name: '', identification: '', email: '' });
+      savedFormRef.current = null;
+      setReceiptData(null);
       setPayments([]);
       setMode('platos');
       setSelection({});
@@ -284,6 +301,14 @@ export function ChargeDialog({
       setFreeAmount(0);
     }
   }, [open, reset]);
+
+  // Al volver desde la vista previa del ticket, restaurar lo escrito en el form.
+  React.useEffect(() => {
+    if (open && receiptData === null && savedFormRef.current !== null) {
+      reset(savedFormRef.current);
+      savedFormRef.current = null;
+    }
+  }, [open, receiptData, reset]);
 
   // Al abrir se cargan las facturas ya emitidas del pedido (su saldo).
   React.useEffect(() => {
@@ -316,7 +341,105 @@ export function ChargeDialog({
   const settlesOrder = isSplit && remaining > 0 && paymentBase >= remaining - 0.01;
 
   const handlePrint = () => {
-    window.print();
+    const formValues = getValues();
+    savedFormRef.current = formValues;
+
+    let receiptItems: ChargeReceiptItem[];
+    let itemsHeading = 'Productos a pagar';
+    let splitLabel: string | null = null;
+    let receiptSubtotal = subtotalItems;
+    let receiptDiscount = discount;
+    let receiptDiscountLabel = 'Descuento';
+    let receiptTax = 0;
+    let chargeAmount: number | null = null;
+    let chargeAmountLabel: string | undefined;
+
+    if (isSplit) {
+      if (mode === 'platos') {
+        splitLabel = 'Por platos';
+        receiptItems = itemRows
+          .map((row) => {
+            const quantity = qtyOf(row);
+            return {
+              name: row.productName,
+              quantity,
+              unitPrice: row.unitPrice,
+              subtotal: round2(quantity * row.unitPrice),
+            };
+          })
+          .filter((item) => item.quantity > 0);
+        receiptSubtotal = selectedSubtotal;
+        receiptDiscount = selectedDiscount;
+        receiptDiscountLabel = 'Descuento prorrateado';
+      } else {
+        receiptItems = items.map((item) => ({
+          name: item.productName,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          subtotal: round2(item.subtotal),
+        }));
+        itemsHeading = 'Productos del pedido';
+        if (mode === 'iguales') {
+          splitLabel = `Partes iguales (1/${splitCount})`;
+          chargeAmount = paymentBase;
+          chargeAmountLabel = `Cuota (1/${splitCount})`;
+        } else {
+          splitLabel = 'Monto libre';
+          chargeAmount = paymentBase;
+          chargeAmountLabel = 'Abono de este pago';
+        }
+      }
+    } else {
+      receiptItems = items.map((item) => ({
+        name: item.productName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        subtotal: round2(item.subtotal),
+      }));
+      receiptDiscount = 0;
+      receiptTax = round2(getTax());
+    }
+
+    const tipLabel = useCustomTip
+      ? 'Propina voluntaria'
+      : tipRate > 0
+        ? `Propina voluntaria (${Math.round(tipRate * 100)}%)`
+        : 'Propina voluntaria';
+
+    const pendingAfter = isSplit
+      ? round2(Math.max(0, remaining - paymentBase))
+      : 0;
+
+    setReceiptData({
+      restaurantName: headquarter?.name ?? null,
+      address: headquarter?.address ?? null,
+      phone: restaurant?.phone ?? restaurant?.whatsapp ?? null,
+      tipNotice: restaurant?.tipNotice ?? null,
+      orderNumber,
+      tableName: table?.name ?? null,
+      customerName:
+        formValues.name?.trim() || cartCustomerName.trim() || null,
+      customerIdentification: formValues.identification?.trim() || null,
+      splitLabel,
+      itemsHeading,
+      items: receiptItems,
+      subtotal: receiptSubtotal,
+      discount: receiptDiscount,
+      discountLabel: receiptDiscountLabel,
+      tax: receiptTax,
+      chargeAmount,
+      chargeAmountLabel,
+      invoiceTotal: paymentBase,
+      tip,
+      tipLabel,
+      total: payable,
+      paymentMethod,
+      amountReceived: hasReceived ? receivedValue : null,
+      change: hasReceived ? change : null,
+      previouslyPaid: isSplit && mode !== 'platos' ? paidAmount : 0,
+      pendingAfter,
+      printedAt: new Date().toISOString(),
+    });
   };
 
   const handleSendEmail = () => {
@@ -495,7 +618,8 @@ export function ChargeDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open && receiptData === null} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
@@ -878,6 +1002,14 @@ export function ChargeDialog({
           </DialogFooter>
         </form>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+
+      {receiptData && (
+        <ChargeReceiptTicket
+          data={receiptData}
+          onClose={() => setReceiptData(null)}
+        />
+      )}
+    </>
   );
 }

@@ -95,7 +95,7 @@ export function ProductTable({
                   <td className="whitespace-nowrap px-6 py-4">
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-lg">
-                        🥟
+                        🍲
                       </div>
                       <div>
                         <p className="font-medium">{product.name}</p>

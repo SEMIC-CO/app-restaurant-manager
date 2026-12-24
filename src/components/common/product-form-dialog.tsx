@@ -284,7 +284,7 @@ export function ProductFormDialog({
                   />
                 ) : (
                   <div className="flex h-16 w-16 items-center justify-center rounded bg-muted text-2xl">
-                    🥟
+                    🍲
                   </div>
                 )}
                 <div className="space-y-1">

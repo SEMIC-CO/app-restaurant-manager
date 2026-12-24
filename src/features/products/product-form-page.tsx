@@ -772,7 +772,7 @@ export function ProductFormPage() {
                     />
                   ) : (
                     <div className="flex h-full items-center justify-center text-4xl">
-                      🥟
+                      🍲
                     </div>
                   )}
                   {(formValues.price ?? 0) > 0 && (

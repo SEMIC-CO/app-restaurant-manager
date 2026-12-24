@@ -64,7 +64,7 @@ export function AnalyticsStats({
             </p>
           </div>
           <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10 text-2xl">
-            🥟
+            🍲
           </div>
         </div>
       </Card>

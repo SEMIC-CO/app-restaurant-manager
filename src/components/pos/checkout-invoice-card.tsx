@@ -74,7 +74,7 @@ export function CheckoutInvoiceCard({
         <div className="flex items-start justify-between border-b p-6">
           <div className="flex items-center gap-4">
             <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary text-2xl">
-              🥟
+              🍲
             </div>
             <div>
               <h2 className="text-xl font-bold">{invoice.business.name}</h2>
