@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui';
 import { toast } from '@/hooks';
+import { cn } from '@/lib/utils';
 import {
   categoryService,
   inventoryItemService,
@@ -50,6 +51,21 @@ import {
 
 const PRODUCTS_PAGE_SIZE = 10;
 const ALL_CATEGORIES = 'todas';
+
+type RecipeSummary = {
+  status: 'none' | 'active' | 'inactive';
+  ingredientsCount: number;
+};
+
+function summarizeRecipe(recipe: ApiRecipe | null): RecipeSummary {
+  if (!recipe || recipe.ingredients.length === 0) {
+    return { status: 'none', ingredientsCount: 0 };
+  }
+  return {
+    status: recipe.isActive ? 'active' : 'inactive',
+    ingredientsCount: recipe.ingredients.length,
+  };
+}
 
 function apiErrorMessage(resp: ApiResponse<unknown>, fallback: string) {
   const data: unknown = resp.data;
@@ -85,6 +101,12 @@ export function ProductsListPage() {
   const [measurementUnits, setMeasurementUnits] = React.useState<
     ApiMeasurementUnit[]
   >([]);
+  /** Estado de receta por producto visible (para colorear el botón ChefHat). */
+  const [recipeStatusByProduct, setRecipeStatusByProduct] = React.useState<
+    Record<number, RecipeSummary>
+  >({});
+  const recipeStatusRef = React.useRef<Record<number, RecipeSummary>>({});
+  recipeStatusRef.current = recipeStatusByProduct;
 
   const categoryName = (categoryId: number) =>
     categories.find((category) => category.id === categoryId)?.name ?? '—';
@@ -147,6 +169,44 @@ export function ProductsListPage() {
     void load(1, '', ALL_CATEGORIES);
   }, [load]);
 
+  // Consulta en paralelo qué productos de la página actual ya tienen receta
+  // (máx. 10 por página; solo se marcan como consultados al recibir respuesta
+  // para ser seguro bajo React StrictMode y tras recargar la página).
+  React.useEffect(() => {
+    const pendingIds = products
+      .map((product) => product.id)
+      .filter((id) => !(id in recipeStatusRef.current));
+    if (pendingIds.length === 0) return;
+
+    let active = true;
+    void Promise.all(
+      pendingIds.map(async (id) => {
+        try {
+          const resp = await recipeService.getByProduct(id);
+          return [
+            id,
+            resp.code === 200 ? summarizeRecipe(resp.data) : null,
+          ] as const;
+        } catch {
+          return [id, null] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (!active) return;
+      setRecipeStatusByProduct((prev) => {
+        const next = { ...prev };
+        for (const [id, summary] of entries) {
+          if (summary) next[id] = summary;
+        }
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [products]);
+
   // Catálogo de inventario para el selector de ingredientes (una vez)
   React.useEffect(() => {
     void (async () => {
@@ -200,6 +260,12 @@ export function ProductsListPage() {
     setRecipeOpen(true);
     try {
       const resp = await recipeService.getByProduct(product.id);
+      if (resp.code === 200) {
+        setRecipeStatusByProduct((prev) => ({
+          ...prev,
+          [product.id]: summarizeRecipe(resp.data),
+        }));
+      }
       if (resp.code === 200 && resp.data) {
         // Unidades ANTES de la receta: el form necesita el catálogo para
         // convertir la cantidad a gramos/mililitros al precargar.
@@ -225,6 +291,10 @@ export function ProductsListPage() {
       throw new Error(apiErrorMessage(resp, 'No se pudo guardar la receta.'));
     }
     setRecipe(resp.data);
+    setRecipeStatusByProduct((prev) => ({
+      ...prev,
+      [recipeProduct.id]: summarizeRecipe(resp.data),
+    }));
     toast({
       variant: 'success',
       title: '✅ Receta guardada',
@@ -497,15 +567,50 @@ export function ProductsListPage() {
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center justify-center gap-2">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                title="Configurar receta"
-                                onClick={() => void handleOpenRecipe(product)}
-                                className="h-8 w-8"
-                              >
-                                <ChefHat className="h-4 w-4" />
-                              </Button>
+                              {(() => {
+                                const summary = recipeStatusByProduct[product.id];
+                                const status = summary?.status ?? 'none';
+                                const count = summary?.ingredientsCount ?? 0;
+                                const countLabel = `${count} ${
+                                  count === 1 ? 'ingrediente' : 'ingredientes'
+                                }`;
+                                const title =
+                                  status === 'active'
+                                    ? `Receta configurada (${countLabel}) · clic para editar`
+                                    : status === 'inactive'
+                                      ? `Receta inactiva (${countLabel}) · clic para editar`
+                                      : 'Sin receta configurada · clic para configurar';
+                                return (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    title={title}
+                                    aria-label={title}
+                                    onClick={() => void handleOpenRecipe(product)}
+                                    className={cn(
+                                      'relative h-8 w-8',
+                                      status === 'active' &&
+                                        'bg-emerald-500/15 text-emerald-600 hover:bg-emerald-500/25 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300',
+                                      status === 'inactive' &&
+                                        'bg-amber-500/15 text-amber-600 hover:bg-amber-500/25 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300',
+                                      status === 'none' &&
+                                        'text-muted-foreground hover:text-foreground',
+                                    )}
+                                  >
+                                    <ChefHat className="h-4 w-4" />
+                                    {status !== 'none' && (
+                                      <span
+                                        className={cn(
+                                          'absolute right-1 top-1 h-2 w-2 rounded-full ring-2 ring-background',
+                                          status === 'active'
+                                            ? 'bg-emerald-500'
+                                            : 'bg-amber-500',
+                                        )}
+                                      />
+                                    )}
+                                  </Button>
+                                );
+                              })()}
                               <Button
                                 variant="ghost"
                                 size="icon"
