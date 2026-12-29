@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, Eye, EyeOff, Lock, Mail, UtensilsCrossed } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Button, Input, Label, Checkbox } from '@/components/ui';
 import { AuthLayout } from '@/app/layout';
 import { authService } from '@/services';
@@ -83,17 +84,17 @@ export function LoginPage() {
 
   const onSubmit = async (data: LoginFormData) => {
     try {
+      const persistent = data.rememberMe || isStandalonePwa();
       const resp = await authService.login({
         email: data.email,
         password: data.password,
+        rememberMe: persistent,
       });
 
       if (resp.code === 200) {
         setSession(resp.data.accessToken, resp.data.user);
         // En PWA instalada el sessionStorage no sobrevive al cierre de la app.
-        writeSessionScope(
-          data.rememberMe || isStandalonePwa() ? 'persistent' : 'session',
-        );
+        writeSessionScope(persistent ? 'persistent' : 'session');
         toast({
           variant: 'success',
           title: '✅ Sesión iniciada',
@@ -139,8 +140,8 @@ export function LoginPage() {
       <Card className="shadow-lg">
         <CardHeader className="text-center space-y-4">
           <div className="flex justify-center">
-            <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center">
-              <span className="text-3xl">🍴</span>
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <UtensilsCrossed className="h-8 w-8" aria-hidden="true" />
             </div>
           </div>
           <CardTitle className="text-2xl">Bienvenido de nuevo</CardTitle>
@@ -153,19 +154,21 @@ export function LoginPage() {
           <div className="space-y-2">
             <Label htmlFor="email">Correo electrónico</Label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400">
-                📧
-              </span>
+              <Mail
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
               <Input
                 id="email"
                 type="email"
+                autoComplete="email"
                 placeholder="ejemplo@empresa.com"
                 className="pl-10"
                 {...register('email')}
               />
             </div>
             {errors.email && (
-              <p className="text-xs text-red-500">{errors.email.message}</p>
+              <p className="text-xs text-destructive">{errors.email.message}</p>
             )}
           </div>
 
@@ -173,12 +176,14 @@ export function LoginPage() {
           <div className="space-y-2">
             <Label htmlFor="password">Contraseña</Label>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400">
-                🔒
-              </span>
+              <Lock
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
               <Input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 placeholder="••••••••"
                 className="pl-10 pr-10"
                 {...register('password')}
@@ -188,15 +193,19 @@ export function LoginPage() {
                 variant="ghost"
                 size="icon"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-0 top-0 h-full w-10 hover:bg-transparent"
+                aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                aria-pressed={showPassword}
+                className="absolute right-0 top-0 h-full w-10 text-muted-foreground hover:bg-transparent hover:text-foreground"
               >
-                <span className="text-neutral-400 hover:text-neutral-600">
-                  {showPassword ? '👁️' : '👁️‍🗨️'}
-                </span>
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
               </Button>
             </div>
             {errors.password && (
-              <p className="text-xs text-red-500">{errors.password.message}</p>
+              <p className="text-xs text-destructive">{errors.password.message}</p>
             )}
           </div>
 
@@ -214,7 +223,7 @@ export function LoginPage() {
             </div>
             <Link
               to="/recuperar-contrasena"
-              className="text-sm text-orange-500 hover:text-orange-600 font-medium"
+              className="text-sm font-medium text-primary hover:underline"
             >
               ¿Olvidaste tu contraseña?
             </Link>
@@ -223,15 +232,16 @@ export function LoginPage() {
           {/* Submit Button */}
           <Button
             type="submit"
-            className="w-full bg-orange-500 hover:bg-orange-600 text-white"
+            className="w-full gap-2"
             disabled={isSubmitting}
           >
-            {isSubmitting ? 'Iniciando sesión...' : 'Iniciar Sesión'} →
+            <span>{isSubmitting ? 'Iniciando sesión...' : 'Iniciar Sesión'}</span>
+            {!isSubmitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </Button>
 
           {activationRequired && (
-            <div className="space-y-2 rounded-lg border border-orange-200 bg-orange-50 p-3">
-              <p className="text-xs text-orange-700">{activationMsg}</p>
+            <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+              <p className="text-xs text-amber-800 dark:text-amber-200">{activationMsg}</p>
               <Button
                 type="button"
                 variant="outline"
@@ -250,11 +260,11 @@ export function LoginPage() {
         </form>
         
         <CardFooter className="flex-col space-y-0">
-          <p className="text-center text-sm text-neutral-600">
+          <p className="text-center text-sm text-muted-foreground">
             ¿No tienes una cuenta?{' '}
             <Link
               to="/registro"
-              className="text-orange-500 hover:text-orange-600 font-semibold"
+              className="font-semibold text-primary hover:underline"
             >
               Solicita acceso
             </Link>

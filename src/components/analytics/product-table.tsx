@@ -74,9 +74,11 @@ export function ProductTable({
               <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">
                 Estado
               </th>
-              <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">
-                Acción
-              </th>
+              {onAction && (
+                <th className="px-6 py-3 text-left text-xs font-medium uppercase text-muted-foreground">
+                  Acción
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -124,15 +126,18 @@ export function ProductTable({
                   <td className="whitespace-nowrap px-6 py-4">
                     {getStatusBadge(product.status)}
                   </td>
-                  <td className="whitespace-nowrap px-6 py-4">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => onAction?.(product.id)}
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </td>
+                  {onAction && (
+                    <td className="whitespace-nowrap px-6 py-4">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Acciones para ${product.name}`}
+                        onClick={() => onAction(product.id)}
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))
             )}

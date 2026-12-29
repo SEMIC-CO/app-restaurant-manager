@@ -9,6 +9,7 @@ import {
 import { ConfigSidebar, AppHeader } from "@/components/common";
 import { toast } from "@/hooks";
 import { invoiceService } from "@/services";
+import { downloadCsv } from "@/utils";
 import type { ApiInvoice, ApiResponse } from "@/types";
 
 /** Facturas por petición y tope de páginas del histórico. */
@@ -150,7 +151,30 @@ export function BillingPage() {
     navigate(`/facturacion/${invoiceId}`);
   };
 
-  const handleExportExcel = () => console.log("Exporting to Excel...");
+  const handleExportExcel = () => {
+    if (filteredInvoices.length === 0) {
+      toast({
+        variant: "warning",
+        title: "Sin facturas para exportar",
+        description: "No hay facturas en el período o filtro seleccionado.",
+      });
+      return;
+    }
+    downloadCsv(
+      `facturas-${toISODate(new Date())}`,
+      ["Factura", "Cliente", "Correo", "Fecha", "Hora", "Estado", "Propina", "Total"],
+      filteredInvoices.map((inv) => [
+        inv.invoiceNumber,
+        inv.customerName,
+        inv.customerEmail ?? "",
+        inv.date,
+        inv.time,
+        inv.status,
+        inv.tip ?? 0,
+        inv.total,
+      ]),
+    );
+  };
   const handlePrintReport = () => window.print();
 
   const filteredInvoices = useMemo(() => {

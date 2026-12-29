@@ -66,6 +66,7 @@ export { MobileSidebarDrawer } from './mobile-sidebar-drawer';
 export { FilterTabs } from './filter-tabs';
 export type { FilterTabItem } from './filter-tabs';
 export { SideDrawer } from './side-drawer';
+export { ErrorBoundary } from './error-boundary';
 export { ProtectedRoute } from './protected-route';
 export { PublicRoute, ADMIN_HOME_ROUTE } from './public-route';
 export { SectionFormDialog } from './section-form-dialog';

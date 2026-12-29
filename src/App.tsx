@@ -1,124 +1,190 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
-import { DashboardPage } from '@/features/dashboard';
 import { Toaster } from '@/components/ui';
-import { MobileSidebarDrawer, ProtectedRoute, PublicRoute } from '@/components/common';
+import { ErrorBoundary, MobileSidebarDrawer, ProtectedRoute, PublicRoute } from '@/components/common';
 import { useSessionBootstrap, useNavigationBootstrap, useRestaurantBootstrap } from '@/hooks';
 import { PWABadge } from './components/pwa/pwa-badge';
 
-const LoginPage = lazy(() =>
-  import('@/features/auth').then((m) => ({ default: m.LoginPage })),
+const DashboardPage = lazy(() =>
+  import('@/features/dashboard/dashboard-page').then((m) => ({
+    default: m.DashboardPage,
+  })),
 );
 
+const LoginPage = lazy(() =>
+  import('@/features/auth/login-page').then((m) => ({ default: m.LoginPage })),
+);
 const RegisterPage = lazy(() =>
-  import('@/features/auth').then((m) => ({ default: m.RegisterPage })),
+  import('@/features/auth/register-page').then((m) => ({
+    default: m.RegisterPage,
+  })),
 );
 const ForgotPasswordPage = lazy(() =>
-  import('@/features/auth').then((m) => ({ default: m.ForgotPasswordPage })),
+  import('@/features/auth/forgot-password-page').then((m) => ({
+    default: m.ForgotPasswordPage,
+  })),
 );
 const ResetPasswordPage = lazy(() =>
-  import('@/features/auth').then((m) => ({ default: m.ResetPasswordPage })),
+  import('@/features/auth/reset-password-page').then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
 );
 const ActivateAccountPage = lazy(() =>
-  import('@/features/auth').then((m) => ({ default: m.ActivateAccountPage })),
+  import('@/features/auth/activate-account-page').then((m) => ({
+    default: m.ActivateAccountPage,
+  })),
 );
 
 const POSPage = lazy(() =>
-  import('@/features/checkout').then((m) => ({ default: m.POSPage })),
+  import('@/features/checkout/pos-page').then((m) => ({ default: m.POSPage })),
 );
 const CheckoutPage = lazy(() =>
-  import('@/features/checkout').then((m) => ({ default: m.CheckoutPage })),
+  import('@/features/checkout/checkout-page').then((m) => ({
+    default: m.CheckoutPage,
+  })),
 );
 const CashRegisterPage = lazy(() =>
-  import('@/features/checkout').then((m) => ({ default: m.CashRegisterPage })),
+  import('@/features/checkout/cash-register-page').then((m) => ({
+    default: m.CashRegisterPage,
+  })),
 );
 const KitchenPage = lazy(() =>
-  import('@/features/kitchen').then((m) => ({ default: m.KitchenPage })),
+  import('@/features/kitchen/kitchen-page').then((m) => ({
+    default: m.KitchenPage,
+  })),
 );
 const DeliveryPage = lazy(() =>
-  import('@/features/delivery').then((m) => ({ default: m.DeliveryPage })),
+  import('@/features/delivery/delivery-page').then((m) => ({
+    default: m.DeliveryPage,
+  })),
 );
 const AnalyticsPage = lazy(() =>
-  import('@/features/analytics').then((m) => ({ default: m.AnalyticsPage })),
+  import('@/features/analytics/analytics-page').then((m) => ({
+    default: m.AnalyticsPage,
+  })),
 );
 const ExpensesPage = lazy(() =>
-  import('@/features/expenses').then((m) => ({ default: m.ExpensesPage })),
+  import('@/features/expenses/expenses-page').then((m) => ({
+    default: m.ExpensesPage,
+  })),
 );
 const BillingPage = lazy(() =>
-  import('@/features/billing').then((m) => ({ default: m.BillingPage })),
+  import('@/features/billing/billing-page').then((m) => ({
+    default: m.BillingPage,
+  })),
 );
 const InvoiceDetailPage = lazy(() =>
-  import('@/features/billing').then((m) => ({ default: m.InvoiceDetailPage })),
+  import('@/features/billing/invoice-detail-page').then((m) => ({
+    default: m.InvoiceDetailPage,
+  })),
 );
 const ProfilePage = lazy(() =>
-  import('@/features/profile').then((m) => ({ default: m.ProfilePage })),
+  import('@/features/profile/profile-page').then((m) => ({
+    default: m.ProfilePage,
+  })),
 );
 const ProductFormPage = lazy(() =>
-  import('@/features/products').then((m) => ({ default: m.ProductFormPage })),
+  import('@/features/products/product-form-page').then((m) => ({
+    default: m.ProductFormPage,
+  })),
 );
 const InventoryPage = lazy(() =>
-  import('@/features/inventory').then((m) => ({ default: m.InventoryPage })),
+  import('@/features/inventory/inventory-page').then((m) => ({
+    default: m.InventoryPage,
+  })),
 );
 const CustomerDisplayPage = lazy(() =>
-  import('@/features/customer-display').then((m) => ({
+  import('@/features/customer-display/customer-display-page').then((m) => ({
     default: m.CustomerDisplayPage,
   })),
 );
 const OrdersPage = lazy(() =>
-  import('@/features/orders').then((m) => ({ default: m.OrdersPage })),
+  import('@/features/orders/orders-page').then((m) => ({
+    default: m.OrdersPage,
+  })),
 );
 const OrderCreatePage = lazy(() =>
-  import('@/features/orders').then((m) => ({ default: m.OrderCreatePage })),
+  import('@/features/orders/order-create-page').then((m) => ({
+    default: m.OrderCreatePage,
+  })),
 );
 const TablesPage = lazy(() =>
-  import('@/features/orders').then((m) => ({ default: m.TablesPage })),
+  import('@/features/orders/tables-page').then((m) => ({
+    default: m.TablesPage,
+  })),
 );
 
 const ProductsListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.ProductsListPage })),
+  import('@/features/settings/products-list-page').then((m) => ({
+    default: m.ProductsListPage,
+  })),
 );
 const CategoriesListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.CategoriesListPage })),
+  import('@/features/settings/categories-list-page').then((m) => ({
+    default: m.CategoriesListPage,
+  })),
 );
 const TablesListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.TablesListPage })),
+  import('@/features/settings/tables-list-page').then((m) => ({
+    default: m.TablesListPage,
+  })),
 );
 const EmployeesListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.EmployeesListPage })),
+  import('@/features/settings/employees-list-page').then((m) => ({
+    default: m.EmployeesListPage,
+  })),
 );
 const EmployeePayrollPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.EmployeePayrollPage })),
+  import('@/features/settings/employee-payroll-page').then((m) => ({
+    default: m.EmployeePayrollPage,
+  })),
 );
 const NominaConfigPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.NominaConfigPage })),
+  import('@/features/settings/nomina-config-page').then((m) => ({
+    default: m.NominaConfigPage,
+  })),
 );
 const NominaPaymentsPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.NominaPaymentsPage })),
+  import('@/features/settings/nomina-payments-page').then((m) => ({
+    default: m.NominaPaymentsPage,
+  })),
 );
 const UsersListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.UsersListPage })),
+  import('@/features/settings/users-list-page').then((m) => ({
+    default: m.UsersListPage,
+  })),
 );
 const UserCreatePage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.UserCreatePage })),
+  import('@/features/settings/user-create-page').then((m) => ({
+    default: m.UserCreatePage,
+  })),
 );
 const ProfilesListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.ProfilesListPage })),
+  import('@/features/settings/profiles-list-page').then((m) => ({
+    default: m.ProfilesListPage,
+  })),
 );
 const MyRestaurantPage = lazy(() =>
-  import('@/features/settings').then((m) => ({ default: m.MyRestaurantPage })),
+  import('@/features/settings/my-restaurant-page').then((m) => ({
+    default: m.MyRestaurantPage,
+  })),
 );
 const CashRegistersListPage = lazy(() =>
-  import('@/features/settings').then((m) => ({
+  import('@/features/settings/cash-registers-list-page').then((m) => ({
     default: m.CashRegistersListPage,
   })),
 );
 
 const AlertDemoPage = lazy(() =>
-  import('@/features/demo').then((m) => ({ default: m.AlertDemoPage })),
+  import('@/features/demo/alert-demo-page').then((m) => ({
+    default: m.AlertDemoPage,
+  })),
 );
 const NotFoundPage = lazy(() =>
-  import('@/features/not-found').then((m) => ({ default: m.NotFoundPage })),
+  import('@/features/not-found/not-found-page').then((m) => ({
+    default: m.NotFoundPage,
+  })),
 );
 
 function RouteFallback() {
@@ -135,8 +201,9 @@ function App() {
   useRestaurantBootstrap();
 
   return (
-    <BrowserRouter>
-      <Suspense fallback={<RouteFallback />}>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           {/* Rutas públicas */}
           <Route element={<PublicRoute />}>
@@ -223,8 +290,10 @@ function App() {
               element={<CashRegistersListPage />}
             />
 
-            {/* Demo */}
-            <Route path="/demo/alerts" element={<AlertDemoPage />} />
+            {/* Demo (solo en desarrollo) */}
+            {import.meta.env.DEV && (
+              <Route path="/demo/alerts" element={<AlertDemoPage />} />
+            )}
 
             {/* 404 autenticado */}
             <Route path="*" element={<NotFoundPage />} />
@@ -237,7 +306,8 @@ function App() {
       <MobileSidebarDrawer />
       <Toaster />
       <PWABadge />
-    </BrowserRouter>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }
 

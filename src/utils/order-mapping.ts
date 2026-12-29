@@ -32,12 +32,13 @@ export function formatTableLabel(tableNumber?: string | null): string {
 }
 
 /**
- * Convierte la orden del backend al modelo del store/`Order`, resolviendo los
- * nombres de producto con el mapa recibido (la API solo trae `productId`).
+ * Convierte la orden del backend al modelo del store/`Order`, priorizando
+ * `item.productName` si ya viene resuelto desde la API y usando `nameByProduct`
+ * como respaldo.
  */
 export function mapApiOrder(
   api: ApiOrder,
-  nameByProduct: Map<number, string>,
+  nameByProduct?: Map<number, string>,
 ): Order {
   return {
     id: String(api.id),
@@ -54,7 +55,9 @@ export function mapApiOrder(
       id: String(item.id ?? crypto.randomUUID()),
       productId: String(item.productId),
       productName:
-        nameByProduct.get(item.productId) ?? `Producto #${item.productId}`,
+        item.productName ??
+        nameByProduct?.get(item.productId) ??
+        `Producto #${item.productId}`,
       quantity: item.quantity,
       unitPrice: Number(item.unitPrice),
       subtotal: Number(item.subtotal),

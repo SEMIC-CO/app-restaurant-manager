@@ -20,7 +20,7 @@ export { sectionService } from './section-service';
 export { tableService } from './table-service';
 export { orderService } from './order-service';
 export { invoiceService } from './invoice-service';
-export { connectOrderEvents } from './order-events';
+export { connectOrderEvents, disconnectOrderEvents } from './order-events';
 export type { OrderEventHandlers } from './order-events';
 export {
   publishCustomerDisplay,
@@ -33,7 +33,7 @@ export type {
   CustomerDisplayPhase,
   CustomerDisplayItem,
 } from './customer-display';
-export { productService } from './product-service';
+export { productService, invalidateProductListCache } from './product-service';
 export { recipeService } from './recipe-service';
 export { reportService } from './report-service';
 export { expenseService } from './expense-service';

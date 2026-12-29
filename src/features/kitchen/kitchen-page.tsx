@@ -4,10 +4,10 @@ import {
   TicketCard,
   TicketFilters,
 } from "@/components/kitchen";
-import type { Order } from "@/types";
+import type { ApiOrder, Order } from "@/types";
 import { ConfigSidebar, AppHeader } from "@/components/common";
 import { toast, useOrderEvents } from "@/hooks";
-import { orderService, productService } from "@/services";
+import { orderService } from "@/services";
 import { localDayUtcRange, mapApiOrder } from "@/utils";
 
 function apiErrorMessage(resp: { code: number; msg: string; data: unknown }, fallback: string) {
@@ -36,58 +36,44 @@ export function KitchenPage() {
 
   const load = useCallback(async () => {
     try {
-      // Cola e histórico solo del día actual (filtros dateFrom/dateTo).
+      // Una sola petición con todos los estados relevantes de cocina del día;
+      // la API ya incluye `productName` en cada ítem.
       const { dateFrom, dateTo } = localDayUtcRange();
-      const [
-        pendingResp,
-        preparingResp,
-        readyResp,
-        deliveredResp,
-        paidResp,
-        products,
-      ] = await Promise.all([
-        orderService.list({ limit: 100, status: "pending", dateFrom, dateTo }),
-        orderService.list({ limit: 100, status: "preparing", dateFrom, dateTo }),
-        orderService.list({ limit: 100, status: "ready", dateFrom, dateTo }),
-        orderService.list({ limit: 100, status: "delivered", dateFrom, dateTo }),
-        orderService.list({ limit: 100, status: "paid", dateFrom, dateTo }),
-        productService.listAll(),
-      ]);
+      const resp = await orderService.list({
+        limit: 100,
+        status: "pending,preparing,ready,delivered,paid",
+        dateFrom,
+        dateTo,
+      });
 
-      const failed = [
-        pendingResp,
-        preparingResp,
-        readyResp,
-        deliveredResp,
-        paidResp,
-      ].find((resp) => resp.code !== 200);
-      if (failed) {
+      if (resp.code !== 200) {
         toast({
           variant: "warning",
           title: "❌ Error al cargar la cola",
-          description: apiErrorMessage(failed, "No se pudieron cargar los pedidos."),
+          description: apiErrorMessage(resp, "No se pudieron cargar los pedidos."),
         });
         return;
       }
 
-      const nameByProduct = new Map(
-        products.map((product) => [product.id, product.name]),
-      );
+      const mapped = resp.data.items.map((order) => mapApiOrder(order));
       // La cocina atiende por orden de llegada: más antiguos primero
       setOrders(
-        [...pendingResp.data.items, ...preparingResp.data.items]
-          .map((order) => mapApiOrder(order, nameByProduct))
+        mapped
+          .filter(
+            (order) => order.status === "pending" || order.status === "preparing",
+          )
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
       );
       // Histórico de finalizados (listos, entregados y facturados): los más
       // recientes arriba
       setCompletedOrders(
-        [
-          ...readyResp.data.items,
-          ...deliveredResp.data.items,
-          ...paidResp.data.items,
-        ]
-          .map((order) => mapApiOrder(order, nameByProduct))
+        mapped
+          .filter(
+            (order) =>
+              order.status === "ready" ||
+              order.status === "delivered" ||
+              order.status === "paid",
+          )
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
       );
     } catch {
@@ -106,12 +92,45 @@ export function KitchenPage() {
     void load();
   }, [load]);
 
-  // Tiempo real (Socket.IO): cada alta, cambio o borrado de pedido recarga la
-  // cola al instante, sin que nadie tenga que refrescar la pantalla.
+  // Tiempo real (Socket.IO): aplica el payload directamente en memoria sin
+  // peticiones HTTP adicionales (la API ya incluye `productName` en los ítems).
+  const applyRealtimeOrder = useCallback((apiOrder: ApiOrder) => {
+    const mapped = mapApiOrder(apiOrder);
+    const isActive =
+      mapped.status === "pending" || mapped.status === "preparing";
+    const isCompleted =
+      mapped.status === "ready" ||
+      mapped.status === "delivered" ||
+      mapped.status === "paid";
+
+    setOrders((prev) => {
+      const rest = prev.filter((order) => order.id !== mapped.id);
+      return isActive
+        ? [...rest, mapped].sort(
+            (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+          )
+        : rest;
+    });
+    setCompletedOrders((prev) => {
+      const rest = prev.filter((order) => order.id !== mapped.id);
+      return isCompleted
+        ? [mapped, ...rest].sort(
+            (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+          )
+        : rest;
+    });
+  }, []);
+
+  const removeRealtimeOrder = useCallback((info: { id: number }) => {
+    const targetId = String(info.id);
+    setOrders((prev) => prev.filter((order) => order.id !== targetId));
+    setCompletedOrders((prev) => prev.filter((order) => order.id !== targetId));
+  }, []);
+
   useOrderEvents({
-    onOrderCreated: () => void load(),
-    onOrderUpdated: () => void load(),
-    onOrderDeleted: () => void load(),
+    onOrderCreated: applyRealtimeOrder,
+    onOrderUpdated: applyRealtimeOrder,
+    onOrderDeleted: removeRealtimeOrder,
   });
 
   const filteredOrders = useMemo(() => {

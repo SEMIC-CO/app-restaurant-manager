@@ -403,7 +403,6 @@ export function AnalyticsPage() {
                       currentPage={currentPage}
                       totalPages={totalPages}
                       onPageChange={setCurrentPage}
-                      onAction={(id) => console.log("Action on product:", id)}
                     />
                   </div>
                 </>

@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { Search, User, LogOut, Menu, Sun, Moon } from 'lucide-react';
-import { Input, Button } from '@/components/ui';
+import { User, LogOut, Menu, Sun, Moon } from 'lucide-react';
+import { Button } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { useThemeStore, useUiStore, useAuthStore, clearSessionScope } from '@/store';
-import { authService } from '@/services';
+import { authService, disconnectOrderEvents, invalidateProductListCache } from '@/services';
 import { useCurrentHeadquarter } from '@/hooks';
 import { NotificationBell } from './notification-bell';
 import { RestaurantLogo } from './restaurant-logo';
@@ -33,8 +33,17 @@ export function AppHeader() {
                 setIsUserMenuOpen(false);
             }
         }
+        function handleKeyDown(event: KeyboardEvent) {
+            if (event.key === 'Escape') {
+                setIsUserMenuOpen(false);
+            }
+        }
         document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
     }, []);
 
     const handleProfile = () => {
@@ -49,6 +58,8 @@ export function AppHeader() {
         } catch {
             /* ignore */
         }
+        disconnectOrderEvents();
+        invalidateProductListCache();
         clearSession();
         clearSessionScope();
         navigate('/login');
@@ -101,18 +112,8 @@ export function AppHeader() {
                 ))}
             </nav>
 
-            {/* Right: Search + Theme toggle + Notifications + User avatar */}
+            {/* Right: Theme toggle + Notifications + User avatar */}
             <div className="flex items-center gap-2 sm:gap-4 flex-shrink-0">
-                {/* Search input */}
-                <div className="relative hidden lg:block">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-                    <Input
-                        type="search"
-                        placeholder="Buscar reporte..."
-                        className="h-9 w-48 pl-10 pr-3"
-                    />
-                </div>
-
                 {/* Theme toggle light/dark */}
                 <Button
                     type="button"
@@ -135,9 +136,13 @@ export function AppHeader() {
                 {/* User avatar with dropdown */}
                 <div className="relative" ref={menuRef}>
                     <Button
+                        type="button"
                         variant="ghost"
                         size="icon"
                         onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                        aria-label="Menú de usuario"
+                        aria-haspopup="menu"
+                        aria-expanded={isUserMenuOpen}
                         className="rounded-full bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground flex-shrink-0"
                     >
                         <span className="text-sm font-medium">
@@ -146,7 +151,10 @@ export function AppHeader() {
                     </Button>
 
                     {isUserMenuOpen && (
-                        <div className="absolute right-0 top-full mt-2 w-48 rounded-lg border bg-card py-1 shadow-lg z-50">
+                        <div
+                            role="menu"
+                            className="absolute right-0 top-full mt-2 w-48 rounded-lg border bg-card py-1 shadow-lg z-50"
+                        >
                             {user && (
                                 <div className="border-b px-4 py-2">
                                     <p className="truncate text-sm font-medium">
@@ -158,6 +166,8 @@ export function AppHeader() {
                                 </div>
                             )}
                             <button
+                                type="button"
+                                role="menuitem"
                                 onClick={handleProfile}
                                 className="flex w-full items-center gap-3 px-4 py-2 text-sm hover:bg-muted transition-colors"
                             >
@@ -166,6 +176,8 @@ export function AppHeader() {
                             </button>
                             <div className="my-1 border-t" />
                             <button
+                                type="button"
+                                role="menuitem"
                                 onClick={handleLogout}
                                 className="flex w-full items-center gap-3 px-4 py-2 text-sm text-destructive hover:bg-muted transition-colors"
                             >

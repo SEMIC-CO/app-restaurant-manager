@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar } from 'lucide-react';
 import {
   DeliveryStats,
@@ -12,7 +12,7 @@ import { ConfigSidebar } from '@/components/common';
 import { toast, useOrderEvents } from '@/hooks';
 import { orderService, productService } from '@/services';
 import { localDayUtcRange, mapApiOrder, toISODate } from '@/utils';
-import type { Order, OrderStatus } from '@/types';
+import type { ApiOrder, Order, OrderStatus } from '@/types';
 
 /** Filtro de la vista del día: todos los pedidos o un estado en particular. */
 type DayFilter = 'all' | OrderStatus;
@@ -44,6 +44,8 @@ export function DeliveryPage() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   /** Filtro por estado de la vista del día. */
   const [dayFilter, setDayFilter] = useState<DayFilter>('all');
+  const nameByProductRef = useRef<Map<number, string>>(new Map());
+  const knownIdsRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -66,12 +68,13 @@ export function DeliveryPage() {
       const nameByProduct = new Map(
         products.map((product) => [product.id, product.name]),
       );
+      nameByProductRef.current = nameByProduct;
       // El día se lee en orden de llegada: primero el más antiguo.
-      setDayOrders(
-        ordersResp.data.items
-          .map((order) => mapApiOrder(order, nameByProduct))
-          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()),
-      );
+      const mappedOrders = ordersResp.data.items
+        .map((order) => mapApiOrder(order, nameByProduct))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      knownIdsRef.current = new Set(mappedOrders.map((order) => order.id));
+      setDayOrders(mappedOrders);
       setDayTotal(ordersResp.data.total);
     } catch {
       toast({
@@ -89,12 +92,45 @@ export function DeliveryPage() {
     void load();
   }, [load]);
 
-  // Tiempo real (Socket.IO): cuando la cocina marca un pedido como listo
-  // (o entra / sale / cambia uno) la vista se recarga al instante.
+  // Tiempo real (Socket.IO): aplica el payload directamente en memoria para
+  // evitar recargar toda la lista del día en cada evento.
+  const applyRealtimeOrder = useCallback(
+    (apiOrder: ApiOrder) => {
+      const nameByProduct = nameByProductRef.current;
+      const hasUnknownProduct = (apiOrder.items ?? []).some(
+        (item) => !nameByProduct.has(item.productId),
+      );
+      if (hasUnknownProduct) {
+        void load();
+        return;
+      }
+
+      const mapped = mapApiOrder(apiOrder, nameByProduct);
+      if (!knownIdsRef.current.has(mapped.id)) {
+        knownIdsRef.current.add(mapped.id);
+        setDayTotal((total) => total + 1);
+      }
+      setDayOrders((prev) =>
+        [...prev.filter((order) => order.id !== mapped.id), mapped].sort(
+          (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+        ),
+      );
+    },
+    [load],
+  );
+
+  const removeRealtimeOrder = useCallback((info: { id: number }) => {
+    const targetId = String(info.id);
+    if (knownIdsRef.current.delete(targetId)) {
+      setDayTotal((total) => Math.max(0, total - 1));
+    }
+    setDayOrders((prev) => prev.filter((order) => order.id !== targetId));
+  }, []);
+
   useOrderEvents({
-    onOrderCreated: () => void load(),
-    onOrderUpdated: () => void load(),
-    onOrderDeleted: () => void load(),
+    onOrderCreated: applyRealtimeOrder,
+    onOrderUpdated: applyRealtimeOrder,
+    onOrderDeleted: removeRealtimeOrder,
   });
 
   const readyOrders = useMemo(

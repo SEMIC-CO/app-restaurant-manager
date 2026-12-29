@@ -1,8 +1,23 @@
 import { io, type Socket } from 'socket.io-client';
 import type { ApiOrder } from '@/types';
+import { refreshSession } from './useFetch';
 
 /** Socket.IO vive en el mismo servidor que la API (sin `/api/v1`). */
 const SOCKET_ORIGIN = new URL(import.meta.env.VITE_URL_API).origin;
+/** Evita disparar refreshes repetidos si el servidor está caído o rechazando. */
+const AUTH_REFRESH_COOLDOWN_MS = 10_000;
+let lastAuthRefreshAt = 0;
+
+function isAuthSocketError(error: Error): boolean {
+  const msg = (error.message || '').toLowerCase();
+  return (
+    msg.includes('unauthorized') ||
+    msg.includes('jwt') ||
+    msg.includes('token') ||
+    msg.includes('auth') ||
+    msg.includes('401')
+  );
+}
 
 export interface OrderEventHandlers {
   onOrderCreated?: (order: ApiOrder) => void;
@@ -52,6 +67,20 @@ function createSocket(token: string): Socket {
   socket.on('order:deleted', (info: { id: number }) =>
     dispatch('onOrderDeleted', info),
   );
+  // Si el JWT de 15 min venció en una pantalla pasiva (Cocina, Dashboard,
+  // Entregas) y el socket intenta reconectar, renovamos la sesión una vez por
+  // ventana de cooldown; al actualizarse el token en el store, `useOrderEvents`
+  // reconecta automáticamente con el token nuevo.
+  socket.on('connect_error', (error: Error) => {
+    const now = Date.now();
+    if (
+      isAuthSocketError(error) &&
+      now - lastAuthRefreshAt >= AUTH_REFRESH_COOLDOWN_MS
+    ) {
+      lastAuthRefreshAt = now;
+      void refreshSession();
+    }
+  });
 
   return socket;
 }

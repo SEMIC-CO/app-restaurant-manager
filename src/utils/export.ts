@@ -1,11 +1,22 @@
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+const PLAIN_NEGATIVE_NUMBER = /^-\d+(\.\d+)?$/;
+
 /**
- * Escapa una celda CSV: envuelve en comillas cuando contiene `;`, comillas o
- * saltos de línea (reglas de RFC 4180, con `;` como separador para Excel
- * en español).
+ * Escapa una celda CSV: neutraliza inyección de fórmulas (`=`, `+`, `-`, `@`,
+ * tab o CR al inicio de cadenas no numéricas) y envuelve en comillas cuando
+ * contiene `;`, comillas o saltos de línea (RFC 4180, separador `;` para
+ * Excel en español).
  */
 function escapeCell(value: string | number): string {
-  const text = String(value ?? '');
-  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = String(value ?? '');
+  if (
+    typeof value === 'string' &&
+    FORMULA_PREFIX.test(text) &&
+    !PLAIN_NEGATIVE_NUMBER.test(text)
+  ) {
+    text = `'${text}`;
+  }
+  return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 /**

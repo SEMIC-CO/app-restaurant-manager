@@ -319,6 +319,7 @@ export interface ChangePasswordPayload {
 export interface LoginPayload {
   email: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface LoginResult {
@@ -837,6 +838,7 @@ export interface ApiOrderItem {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  productName?: string;
 }
 
 export interface ApiOrder {
@@ -865,7 +867,8 @@ export interface ApiOrder {
 export interface ListOrdersParams {
   page?: number;
   limit?: number;
-  status?: ApiOrderStatus;
+  /** Un estado (`pending`) o varios separados por coma (`pending,preparing`). */
+  status?: ApiOrderStatus | string;
   search?: string;
   /** ISO UTC (p. ej. `2026-11-23T05:00:00.000Z`) o `YYYY-MM-DD` heredado. */
   dateFrom?: string;

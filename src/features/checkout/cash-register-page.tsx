@@ -332,49 +332,47 @@ export function CashRegisterPage() {
 
   /** Imprime solo la sección de Ingresos Digitales. */
   const handlePrintDigital = () => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return;
     const mode = digitalListMode;
-    const itemsHtml = digitalPayments
+    const rowsHtml = digitalPayments
       .map((invoice) => {
         const isCard = invoice.paymentMethod === 'Card';
         const detailRows =
           mode === 'detailed' && invoice.items && invoice.items.length > 0
-            ? `<ul style="margin:4px 0 0 18px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px;">
+            ? `<ul class="items">
                 ${invoice.items
                   .map(
-                    (item) => `<li style="font-size:12px;border:1px solid #e5e7eb;border-radius:4px;padding:4px 8px;background:#fff;">
+                    (item) => `<li>
                       ${item.quantity} × ${escapeHtml(item.productName)} – ${formatCurrency(item.subtotal)}
                     </li>`
                   )
                   .join('')}
               </ul>`
             : '';
-        return `<li style="padding:8px 0;border-bottom:1px solid #e5e7eb;display:flex;justify-content:between;align-items:center;font-size:13px;">
-          <div style="flex:1;min-width:0;">
+        return `<tr>
+          <td>
             <div style="display:flex;align-items:center;gap:6px;font-size:11px;text-transform:uppercase;color:#6b7280;margin-bottom:2px;">
-              <span style="border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:3px;padding:1px 6px;font-size:10px;font-weight:700;">
-                ${isCard ? 'Tarjeta' : 'QR'}
-              </span>
+              <span class="badge">${isCard ? 'Tarjeta' : 'QR'}</span>
               Factura ${escapeHtml(invoice.invoiceNumber ?? '')}${
-          invoice.customerName ? ` · ${escapeHtml(invoice.customerName)}` : ''
-        }
-            </div>
-            <div style="font-size:11px;color:#6b7280;">
-              ${invoice.invoiceDatetime ? new Date(invoice.invoiceDatetime).toLocaleString('es-ES') : ''}
-              · Ref. #${invoice.id}
+                invoice.customerName ? ` · ${escapeHtml(invoice.customerName)}` : ''
+              }
             </div>
             ${detailRows}
-          </div>
-          <div style="font-size:13px;font-weight:700;color:#047857;min-width:90px;text-align:right;">
+          </td>
+          <td style="font-size:11px;color:#6b7280;vertical-align:top;">
+            ${invoice.invoiceDatetime ? new Date(invoice.invoiceDatetime).toLocaleString('es-ES') : ''}
+            · Ref. #${invoice.id}
+          </td>
+          <td style="font-size:13px;font-weight:700;color:#047857;text-align:right;vertical-align:top;white-space:nowrap;">
             + ${formatCurrency(Number(invoice.total))}
-          </div>
-        </li>`;
+          </td>
+        </tr>`;
       })
       .join('');
-    printWindow.document.write(`
-      <html>
+
+    const html = `<!doctype html>
+      <html lang="es">
         <head>
+          <meta charset="UTF-8" />
           <title>Ingresos Digitales - Cuadre de Caja</title>
           <style>
             body { font-family: system-ui, -apple-system, sans-serif; padding: 20px; color: #111827; }
@@ -385,14 +383,15 @@ export function CashRegisterPage() {
             td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
             .total-row { font-weight: 700; color: #047857; }
             .badge { border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
-            .items { margin: 4px 0 0 20px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+            .items { margin: 4px 0 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
             .items li { font-size: 11px; border: 1px solid #e5e7eb; border-radius: 4px; padding: 2px 6px; background: #fff; }
             .no-data { text-align: center; color: #6b7280; padding: 20px; }
-            @media print { button { display: none; } }
+            .print-btn { margin-top: 16px; padding: 6px 12px; cursor: pointer; }
+            @media print { .print-btn { display: none; } }
           </style>
         </head>
         <body>
-          <h2>💳 Ingresos Digitales</h2>
+          <h2>Ingresos Digitales</h2>
           <p class="sub">Pagos por Tarjeta y QR de la sesión. Informativo: no afecta el cuadre de caja.</p>
           <table>
             <thead>
@@ -403,7 +402,7 @@ export function CashRegisterPage() {
               </tr>
             </thead>
             <tbody>
-              ${digitalPayments.length === 0 ? `<tr><td colspan="3" class="no-data">Aún no hay pagos digitales en esta sesión.</td></tr>` : itemsHtml}
+              ${digitalPayments.length === 0 ? `<tr><td colspan="3" class="no-data">Aún no hay pagos digitales en esta sesión.</td></tr>` : rowsHtml}
               <tr class="total-row">
                 <td>Total digital</td>
                 <td></td>
@@ -411,12 +410,19 @@ export function CashRegisterPage() {
               </tr>
             </tbody>
           </table>
-          <button onclick="window.print()">Imprimir</button>
-          <script>window.print(); setTimeout(() => window.close(), 1000);</script>
+          <button class="print-btn" onclick="window.print()">Imprimir</button>
+          <script>window.addEventListener('load', function () { window.print(); });</script>
         </body>
-      </html>
-    `);
-    printWindow.document.close();
+      </html>`;
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const printWindow = window.open(url, '_blank');
+    if (!printWindow) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
   const escapeHtml = (text: string) => {
