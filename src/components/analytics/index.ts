@@ -9,6 +9,7 @@ export { DetailReportSection } from './detail-report-section';
 export { ProductsDailyReportSection } from './products-daily-section';
 export { OrdersReportSection } from './orders-report-section';
 export { ConsumedItemsReportSection } from './consumed-items-section';
+export { CashSessionsReportSection } from './cash-sessions-report-section';
 export type {
   DetailReportColumn,
   DetailReportData,

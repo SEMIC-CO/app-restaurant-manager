@@ -17,4 +17,10 @@ export type {
 } from './print-cuadre-dialog';
 export { PrintCuadreReport } from './print-cuadre-report';
 export type { PrintCuadreReportData } from './print-cuadre-report';
+export { PrintDigitalReport } from './print-digital-report';
+export type {
+  PrintDigitalEntry,
+  PrintDigitalItem,
+  PrintDigitalReportData,
+} from './print-digital-report';
 

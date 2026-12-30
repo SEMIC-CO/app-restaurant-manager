@@ -10,6 +10,7 @@ import {
   ProductsDailyReportSection,
   OrdersReportSection,
   ConsumedItemsReportSection,
+  CashSessionsReportSection,
 } from "@/components/analytics";
 import { Button, Input, Label } from "@/components/ui";
 import { ConfigLayout } from "@/app/layout";
@@ -27,7 +28,8 @@ type ReportSectionId =
   | "productos-diario"
   | "pedidos"
   | "platos"
-  | "financiero";
+  | "financiero"
+  | "cajas";
 
 const reportSections = [
   { id: "productos", label: "Análisis de Productos" },
@@ -35,6 +37,7 @@ const reportSections = [
   { id: "pedidos", label: "Pedidos" },
   { id: "platos", label: "Platos Consumidos" },
   { id: "financiero", label: "Reporte Financiero" },
+  { id: "cajas", label: "Sesiones por Caja" },
 ];
 
 /** Subtítulo de la página según la sección activa. */
@@ -44,6 +47,7 @@ const SECTION_DESCRIPTIONS: Record<ReportSectionId, string> = {
   pedidos: "Pedidos del período con mesa, factura generada y caja",
   platos: "Platos consumidos por pedido, con mesa e importes",
   financiero: "Ingresos, egresos y rentabilidad de la sede",
+  cajas: "Historial de sesiones de caja con acceso al cuadre detallado",
 };
 
 const timeFilters = [
@@ -309,6 +313,8 @@ export function AnalyticsPage() {
             <OrdersReportSection />
           ) : activeSection === "platos" ? (
             <ConsumedItemsReportSection />
+          ) : activeSection === "cajas" ? (
+            <CashSessionsReportSection />
           ) : (
             <>
               {/* Time filters */}

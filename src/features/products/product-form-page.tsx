@@ -571,33 +571,8 @@ export function ProductFormPage() {
                 )}
               </div>
 
-              {/* Price and Cost */}
+              {/* Cost and Price */}
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="price">Precio de Venta</Label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                      $
-                    </span>
-                    <Controller
-                      control={control}
-                      name="price"
-                      render={({ field }) => (
-                        <MoneyInput
-                          id="price"
-                          placeholder="0.00"
-                          className="pl-7"
-                          value={field.value}
-                          onValueChange={field.onChange}
-                        />
-                      )}
-                    />
-                  </div>
-                  {errors.price && (
-                    <p className="text-xs text-red-500">{errors.price.message}</p>
-                  )}
-                </div>
-
                 <div className="space-y-2">
                   <Label htmlFor="cost">Costo</Label>
                   <div className="relative">
@@ -620,6 +595,31 @@ export function ProductFormPage() {
                   </div>
                   {errors.cost && (
                     <p className="text-xs text-red-500">{errors.cost.message}</p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="price">Precio de Venta</Label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                      $
+                    </span>
+                    <Controller
+                      control={control}
+                      name="price"
+                      render={({ field }) => (
+                        <MoneyInput
+                          id="price"
+                          placeholder="0.00"
+                          className="pl-7"
+                          value={field.value}
+                          onValueChange={field.onChange}
+                        />
+                      )}
+                    />
+                  </div>
+                  {errors.price && (
+                    <p className="text-xs text-red-500">{errors.price.message}</p>
                   )}
                 </div>
               </div>

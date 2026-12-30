@@ -206,27 +206,8 @@ export function ProductFormDialog({
             )}
           </div>
 
-          {/* Price, Cost and Category */}
+          {/* Cost, Price and Category */}
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-2">
-              <Label htmlFor="product-price">Precio *</Label>
-              <Controller
-                control={control}
-                name="price"
-                render={({ field }) => (
-                  <MoneyInput
-                    id="product-price"
-                    placeholder="0.00"
-                    value={field.value}
-                    onValueChange={field.onChange}
-                  />
-                )}
-              />
-              {errors.price && (
-                <p className="text-xs text-red-500">{errors.price.message}</p>
-              )}
-            </div>
-
             <div className="space-y-2">
               <Label htmlFor="product-cost">Costo *</Label>
               <Controller
@@ -243,6 +224,25 @@ export function ProductFormDialog({
               />
               {errors.cost && (
                 <p className="text-xs text-red-500">{errors.cost.message}</p>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="product-price">Precio *</Label>
+              <Controller
+                control={control}
+                name="price"
+                render={({ field }) => (
+                  <MoneyInput
+                    id="product-price"
+                    placeholder="0.00"
+                    value={field.value}
+                    onValueChange={field.onChange}
+                  />
+                )}
+              />
+              {errors.price && (
+                <p className="text-xs text-red-500">{errors.price.message}</p>
               )}
             </div>
 

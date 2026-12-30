@@ -253,7 +253,8 @@ export function ChargeDialog({
       return round2(selectedSubtotal - selectedDiscount);
     }
     if (mode === 'iguales') {
-      return remaining > 0 ? round2(remaining / splitCount) : 0;
+      if (remaining <= 0) return 0;
+      return splitCount <= 1 ? remaining : round2(remaining / splitCount);
     }
     return round2(freeAmount);
   }, [
@@ -318,7 +319,21 @@ export function ChargeDialog({
       .listByOrder(orderId)
       .then((resp) => {
         if (cancelled) return;
-        setPayments(resp.code === 200 && Array.isArray(resp.data) ? resp.data : []);
+        const loaded = resp.code === 200 && Array.isArray(resp.data) ? resp.data : [];
+        setPayments(loaded);
+        // Si el último pago activo fue "Partes iguales (N)", preajustamos las
+        // partes restantes a N - 1 al reabrir el diálogo.
+        const lastActive = [...loaded]
+          .reverse()
+          .find((p) => p.status !== 'cancelled');
+        const label = lastActive?.items?.[0]?.productName;
+        const match = label?.match(/^Partes iguales \((\d+)\)$/);
+        if (match) {
+          const prevParts = Number(match[1]);
+          if (Number.isInteger(prevParts) && prevParts > 1) {
+            setSplitCount(Math.max(1, prevParts - 1));
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setPayments([]);
@@ -507,7 +522,8 @@ export function ChargeDialog({
         return;
       }
     } else if (mode === 'iguales') {
-      amountPayload = round2(remaining / splitCount);
+      amountPayload =
+        splitCount <= 1 ? remaining : round2(remaining / splitCount);
       labelPayload = `Partes iguales (${splitCount})`;
     } else {
       const amount = round2(freeAmount);
@@ -568,6 +584,11 @@ export function ChargeDialog({
       if (pendingAfter > 0.01) {
         // Pago parcial: la factura es suya y el pedido sigue abierto.
         if (invoice) setPayments((prev) => [...prev, invoice]);
+        // En partes iguales se descuenta 1 parte por cada pago (p. ej. 3 → 2 → 1)
+        // para que las personas restantes paguen el mismo valor.
+        if (mode === 'iguales') {
+          setSplitCount((count) => Math.max(1, count - 1));
+        }
         setSelection({});
         setFreeAmount(0);
         setTipRate(0);
@@ -763,7 +784,11 @@ export function ChargeDialog({
                       Cada persona paga{' '}
                       <span className="font-semibold text-foreground">
                         {formatCurrency(
-                          remaining > 0 ? round2(remaining / splitCount) : 0,
+                          remaining > 0
+                            ? splitCount <= 1
+                              ? remaining
+                              : round2(remaining / splitCount)
+                            : 0,
                         )}
                       </span>
                     </p>

@@ -7,7 +7,7 @@ import type { ToastActionElement, ToastProps } from '@/components/ui/toast';
  * (3 s) no desaparezca de golpe si justo entra otro aviso del sistema.
  */
 const TOAST_LIMIT = 2;
-const TOAST_REMOVE_DELAY = 5000;
+const TOAST_REMOVE_DELAY = 500;
 /**
  * Duración por defecto de TODOS los avisos (ms): 1,8 s para que dé tiempo a
  * leer el mensaje sin monopolizar la pantalla. Cada toast puede sobreescribirla
@@ -52,6 +52,35 @@ interface State {
 }
 
 const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+const autoDismissTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+
+const clearAutoDismiss = (toastId?: string) => {
+  if (toastId === undefined) {
+    autoDismissTimeouts.forEach((timeout) => clearTimeout(timeout));
+    autoDismissTimeouts.clear();
+    return;
+  }
+  const timeout = autoDismissTimeouts.get(toastId);
+  if (timeout) {
+    clearTimeout(timeout);
+    autoDismissTimeouts.delete(toastId);
+  }
+};
+
+const scheduleAutoDismiss = (toastId: string, duration: number) => {
+  clearAutoDismiss(toastId);
+  if (!Number.isFinite(duration) || duration <= 0) return;
+
+  const timeout = setTimeout(() => {
+    autoDismissTimeouts.delete(toastId);
+    dispatch({
+      type: 'DISMISS_TOAST',
+      toastId,
+    });
+  }, duration);
+
+  autoDismissTimeouts.set(toastId, timeout);
+};
 
 const addToRemoveQueue = (toastId: string) => {
   if (toastTimeouts.has(toastId)) {
@@ -88,6 +117,7 @@ export const reducer = (state: State, action: Action): State => {
     case 'DISMISS_TOAST': {
       const { toastId } = action;
 
+      clearAutoDismiss(toastId);
       if (toastId) {
         addToRemoveQueue(toastId);
       } else {
@@ -158,6 +188,11 @@ function toast({ duration = DEFAULT_TOAST_DURATION, ...props }: Toast) {
     },
   });
 
+  // Garantiza el cierre automático incluso cuando el toast se dispara desde
+  // un Radix <Dialog> (cuyo cierre/focus-trap puede pausar el timer interno
+  // de @radix-ui/react-toast indefinidamente).
+  scheduleAutoDismiss(id, duration);
+
   return {
     id: id,
     dismiss,
@@ -176,7 +211,7 @@ function useToast() {
         listeners.splice(index, 1);
       }
     };
-  }, [state]);
+  }, []);
 
   return {
     ...state,
